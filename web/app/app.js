@@ -153,7 +153,11 @@
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     const url = EMBED ? 'data:text/javascript;base64,' + EMBED.worklet : '../audio/detector-worklet.js';
     await ctx.audioWorklet.addModule(url);
-    det = new AudioWorkletNode(ctx, 'txala-detector', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    // the worklets get a (silent) path to the output: some browsers (Firefox) do not run
+    // nodes that do not end at the destination
+    const sink = ctx.createGain(); sink.gain.value = 0; sink.connect(ctx.destination);
+    det = new AudioWorkletNode(ctx, 'txala-detector', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
+    det.connect(sink);
     det.port.onmessage = onDet;
     inputBus = ctx.createGain(); inputBus.connect(det);
     master = ctx.createGain(); master.gain.value = S.vol; master.connect(ctx.destination);
@@ -161,14 +165,16 @@
     anIn = ctx.createAnalyser(); anIn.fftSize = 1024; inputBus.connect(anIn);
     anOut = ctx.createAnalyser(); anOut.fftSize = 1024; master.connect(anOut);
     // recorder: left = what the microphone hears, right = what the machine plays
-    rec = new AudioWorkletNode(ctx, 'txala-recorder', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
+    rec = new AudioWorkletNode(ctx, 'txala-recorder', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit' });
+    rec.connect(sink);
     const merge = ctx.createChannelMerger(2); merge.connect(rec);
     inputBus.connect(merge, 0, 0); master.connect(merge, 0, 1);
     rec.port.onmessage = onRec;
     sendDetParams();
     await loadDefaultSet();
     makeEngine();
-    if (!directMode()) await openMic(S.device).catch(e => toast(t('Microphone not available') + ': ' + (e.message || e.name), 5000));
+    if (!directMode()) await openMic(S.device).catch(micError);
+    await ctx.resume();
     setInterval(tick, 10);
     requestAnimationFrame(draw);
   }
@@ -185,11 +191,30 @@
     sel.innerHTML = '';
     devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'mic ' + (i + 1); sel.appendChild(o); });
     if (cur) sel.value = cur;
+    micStatus();
+  }
+  function micError (e) {
+    micErr = (e.name ? e.name + ': ' : '') + (e.message || '');
+    if (!window.isSecureContext || /^(file|content):/.test(location.protocol)) micErr += ' — ' + t('open the app from an https:// address');
+    toast(t('Microphone not available') + ': ' + micErr, 7000);
+    micStatus();
+  }
+  let micErr = '';
+  function micStatus () {   // always visible in INPUT: is the microphone really delivering sound?
+    const el = $('micInfo');
+    if (directMode()) { el.textContent = t('virtual player direct: microphone off'); el.className = 'muted'; return; }
+    if (!micStream) { el.textContent = t('Microphone not available') + (micErr ? ': ' + micErr : ''); el.className = 'warn'; return; }
+    const tr = micStream.getAudioTracks()[0], st = tr ? tr.getSettings() : {};
+    const live = tr && tr.readyState === 'live' && !tr.muted;
+    el.textContent = (live ? '● ' : '○ ') + (tr ? tr.label || 'mic' : '') + (st.sampleRate ? ' · ' + st.sampleRate + ' Hz' : '') + ' · ' + ctx.sampleRate + ' Hz' + (ctx.state !== 'running' ? ' · ' + ctx.state : '');
+    el.className = live && ctx.state === 'running' ? 'ok' : 'warn';
   }
   function closeMic () {
     if (micStream) micStream.getTracks().forEach(tr => tr.stop());
     if (micSrc) micSrc.disconnect();
     micStream = micSrc = null;
+    micErr = '';
+    if (ctx) micStatus();
   }
   const sendDetParams = () => det && det.port.postMessage({ type: 'params', params: { delta: S.delta, floorDb: S.floorDb } });
 
@@ -316,7 +341,7 @@
     // another input: what was learnt about tempo and latency does not apply to it
     if (directMode() !== wasDirect && eng) { eng.reset(); wasDirect = directMode(); }
     if (directMode()) closeMic();
-    else if (!micStream) await openMic(S.device).catch(e => toast(t('Microphone not available') + ': ' + (e.message || e.name), 5000));
+    else if (!micStream) await openMic(S.device).catch(micError);
     if (eng) eng.set(engParams());
   }
   $('bVP').onclick = () => { if (!ctx) return; vp ? vpStop() : vpStart(); };
@@ -437,7 +462,7 @@
   $('pRT').addEventListener('input', () => { S.roundTrip = +$('pRT').value; showRT(); save(); toEngine(); });
   bindCheck('pSelf', 'selfFilter', toEngine);
   bindCheck('pAutoLat', 'autoLatency', toEngine);
-  $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!directMode()) openMic(S.device).catch(e => toast(String(e.message || e))); };
+  $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!directMode()) openMic(S.device).catch(micError); };
   bindSlider('vBpm', 'vBpm', 'oBpm', () => { if (vp) vp.P = 60 / S.vBpm; });
   $('vStyle').value = S.vStyle;
   $('vStyle').onchange = () => { S.vStyle = $('vStyle').value; save(); if (vp) { const st = STYLES[S.vStyle]; vp.o.style = st.style; vp.style = st.style.slice(); vp.o.improvise = st.improvise; } };
@@ -528,7 +553,10 @@
     drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups },
       { zoom: S.scZoom, planks: S.scPlanks, groups: S.scGroups, numPlanks, labels });
     drawScope($('scope'), M.env, M.onsets, now, S.floorDb);
+    if (++frames % 60 === 0) micStatus();
   }
+  let frames = 0;
+  document.addEventListener('pointerdown', () => { if (ctx && ctx.state !== 'running') ctx.resume(); });
 
   // ---------------------------------------------------------------- start
   $('ver').textContent = 'v' + VERSION;

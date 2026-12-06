@@ -63,7 +63,7 @@ body.nopanel #side{display:none}
 .sl{display:grid;grid-template-columns:92px minmax(0,1fr) 52px;gap:6px;align-items:center;margin:4px 0}
 .sl label{color:var(--ink2)}.sl output{font:11.5px var(--mono);text-align:right;color:var(--ink2)}
 .tog{display:flex;align-items:center;gap:6px;margin:5px 0;cursor:pointer;color:var(--ink2)}
-.muted{color:var(--muted)}.mono{font-family:var(--mono)}
+.muted{color:var(--muted)}.ok{color:var(--green)}.warn{color:var(--rose)}.mono{font-family:var(--mono)}
 #scope{width:100%;height:60px;display:block;border:1px solid var(--sep);border-radius:4px}
 /* toasts, help, start */
 #toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:20;pointer-events:none}
@@ -136,6 +136,7 @@ body.nopanel #side{display:none}
     </div>
     <div class="card"><h3 data-t="INPUT"></h3>
       <div class="row"><label data-t="Microphone"></label><select id="pDev"><option value="">default</option></select></div>
+      <div id="micInfo" class="muted" style="font-size:11.5px;margin:2px 0 4px"></div>
       <canvas id="scope"></canvas>
       <div class="sl"><label data-t="Threshold"></label><input type="range" id="pDelta" min="0.01" max="0.15" step="0.005" value="0.03"><output id="oDelta"></output></div>
       <div class="sl"><label data-t="Min. level"></label><input type="range" id="pFloor" min="-75" max="-20" step="1" value="-50"><output id="oFloor"></output></div>

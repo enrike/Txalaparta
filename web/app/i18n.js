@@ -35,6 +35,8 @@
     'Recording saved': 'Grabación guardada', 'Start audio': 'Activar audio',
     'Silence: tempo reset': 'Silencio: tempo reiniciado',
     'Proposal': 'Propuesta',
+    'open the app from an https:// address': 'abre la app desde una dirección https://',
+    'virtual player direct: microphone off': 'jugador virtual directo: micrófono apagado',
   };
   const tables = { en: {}, es: ES };
   let lang = 'en';
