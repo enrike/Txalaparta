@@ -21,7 +21,7 @@
     'VIRTUAL PLAYER': 'INTÉRPRETE VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
     'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'Follows the machine': 'Sigue a la máquina',
     'Direct (no speaker)': 'Directo (sin altavoz)',
-    'PLANKS': 'TABLAS', 'Sample set': 'Juego de sonidos', 'Load folder…': 'Cargar carpeta…', 'planks': 'tablas', 'sounds': 'sonidos',
+    'PLANKS': 'TABLAS', 'Sample set': 'Juego de sonidos', 'Load folder…': 'Cargar carpeta…', 'How to record them': 'Cómo grabarlos', 'planks': 'tablas', 'sounds': 'sonidos',
     'SETTINGS': 'AJUSTES', 'Language': 'Idioma',
     'Score': 'Partitura', 'Planks': 'Tablas', 'Groups': 'Grupos', 'Zoom': 'Zoom',
     'human': 'humano', 'machine': 'máquina',

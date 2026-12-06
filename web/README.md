@@ -9,7 +9,9 @@ Plain JavaScript, no build step and no dependencies.
 - `audio/` — the AudioWorklet processors: hit detector and stereo recorder.
 - `app/` — the app (`index.html`): top bar, circle, score and side panel; `app.js` wires the
   audio graph to the engine, `views.js` draws, `i18n.js` holds the translations.
-- `sounds/0salazar4/` — the default sample set (`plankPZL.wav`; `index.json` lists the files).
+- `sounds/0salazar4/` — the default sample set (`plankPZL.wav`; `index.json` lists the files);
+  `sounds/0salazar4-mp3/` is the MP3 copy the web loads (`make-mp3.sh`). How to record your own
+  set: [`../docs/SAMPLES.md`](../docs/SAMPLES.md).
 - `test/` — the audio test page (microphone, latency, hit detector).
 
 ## Running the app
