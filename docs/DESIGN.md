@@ -170,8 +170,8 @@ errena with a steady one).
 
 ### 3.6 Web app (step 2)
 
-`web/app/` is the playable app with the layout of 3.4 (sessions, Basque, MIDI and score export
-come in step 4). The detector stamps hits with the AudioContext clock, which is the engine's
+`web/app/` is the playable app with the layout of 3.4, in English, Spanish and Basque (sessions, MIDI and score
+export come in step 4). The detector stamps hits with the AudioContext clock, which is the engine's
 detected timeline; samples are started so that their attack, not their first sample, falls at
 the planned time. The engine is ticked 60 ms behind the clock, the time the detector needs to
 report a hit. The recorder writes a 24-bit stereo WAV with the microphone on the left and the

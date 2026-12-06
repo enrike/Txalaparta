@@ -1,6 +1,6 @@
 # Recording your own txalaparta sounds
 
-*(Versión en castellano: [SAMPLES.es.md](SAMPLES.es.md))*
+*(Versión en castellano: [SAMPLES.es.md](SAMPLES.es.md) · Euskarazko bertsioa: [SAMPLES.eu.md](SAMPLES.eu.md))*
 
 The machine plays recorded hits of a real txalaparta. The app comes with one set
 (`0salazar4`), but it sounds much better with your own txalaparta.

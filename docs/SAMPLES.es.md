@@ -1,6 +1,6 @@
 # Grabar los sonidos de tu txalaparta
 
-*(English version: [SAMPLES.md](SAMPLES.md))*
+*(English version: [SAMPLES.md](SAMPLES.md) · Euskarazko bertsioa: [SAMPLES.eu.md](SAMPLES.eu.md))*
 
 La máquina toca golpes grabados de una txalaparta de verdad. La app trae un juego de sonidos
 (`0salazar4`), pero suena mucho mejor con tu propia txalaparta.
