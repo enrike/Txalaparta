@@ -52,7 +52,7 @@ input[type=range]{accent-color:var(--dark)}
 /* score */
 #scoreBox{flex:1;min-height:220px;display:flex;flex-direction:column;border:1px solid var(--lb);border-radius:6px}
 #scoreBar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--sep);flex-wrap:wrap}
-#scoreBar label{display:flex;gap:4px;align-items:center;color:var(--ink2)}
+#scoreBar label{display:flex;gap:4px;align-items:center;color:var(--ink2)}#scZoom{width:90px}
 #scoreWrap{position:relative;flex:1;min-height:150px}#score{position:absolute;inset:0;width:100%;height:100%}
 /* cards */
 .card{background:#fff;border:1px solid var(--lb);border-radius:6px;padding:8px}
@@ -81,7 +81,10 @@ input[type=range]{accent-color:var(--dark)}
 #main{padding:6px;gap:6px}#stage{gap:8px}#status{gap:5px}
 .big{font-size:17px}.stat span{font-size:11px}.stats{gap:0}.light{padding:1px 6px;min-width:0;font-size:9.5px}
 #machine{padding:3px 6px;font-size:12px}#machine .what{margin-top:1px;font-size:12px}#machine .prop{margin-top:1px}
-#scoreBar{gap:6px;padding:2px 6px;font-size:12px}#scoreBox{flex:none!important;height:58vh;min-height:280px!important}}
+#scoreBar{gap:6px;padding:2px 6px;font-size:12px;flex-wrap:nowrap}#scZoom{width:56px}#scoreBar input[type=checkbox]{margin:0}#scoreBox{flex:none!important;height:58vh;min-height:280px!important}}
+@media(max-width:400px){
+.lights{gap:3px}.light{padding:1px 4px;font-size:9px}#machine{font-size:11.5px}#machine .what{font-size:11.5px}
+#scoreBar{gap:5px;font-size:11.5px}#scZoom{width:46px}}
 </style>
 </head>
 <body>
@@ -116,10 +119,10 @@ input[type=range]{accent-color:var(--dark)}
       </div>
     </div>
     <div id="scoreBox">
-      <div id="scoreBar"><b data-t="Score"></b>
+      <div id="scoreBar">
         <label><input type="checkbox" id="scGroups" checked><span data-t="Groups"></span></label>
         <label><input type="checkbox" id="scAudio" checked><span data-t="Audio"></span></label>
-        <label><span data-t="Zoom"></span><input type="range" id="scZoom" min="2" max="20" step="0.5" value="6" style="width:90px"></label>
+        <label><span data-t="Zoom"></span><input type="range" id="scZoom" min="2" max="20" step="0.5" value="6"></label>
       </div>
       <div id="scoreWrap"><canvas id="score"></canvas></div>
     </div>
@@ -151,16 +154,16 @@ input[type=range]{accent-color:var(--dark)}
       <label class="tog"><input type="checkbox" id="pSelf" checked><span data-t="Ignore own sound"></span></label>
       <label class="tog"><input type="checkbox" id="pAutoLat" checked><span data-t="Auto latency"></span></label>
     </div>
+    <div class="card"><h3 data-t="PLANKS"></h3>
+      <div class="row"><span id="setInfo" class="mono"></span></div>
+      <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
+    </div>
     <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
       <div class="row"><label data-t="Style"></label><select id="vStyle"><option value="steady" data-t="steady (2 hits)"></option><option value="varied" data-t="varied"></option><option value="wild" data-t="improviser"></option></select></div>
       <div class="sl"><label data-t="Follows the machine"></label><input type="range" id="vFollow" min="0" max="1" step="0.05" value="0.6"><output id="oFollow"></output></div>
       <label class="tog"><input type="checkbox" id="vDirect"><span data-t="Direct (no speaker)"></span></label>
-    </div>
-    <div class="card"><h3 data-t="PLANKS"></h3>
-      <div class="row"><span id="setInfo" class="mono"></span></div>
-      <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
   </div>
 </div>
