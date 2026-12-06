@@ -141,10 +141,9 @@ alternation of phrases.
 
 ### 3.4 App structure (one window instead of many)
 
-- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help,
-  Hide panel.
+- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help.
 - Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
-  doing), the circle, and the score (always visible; zoom, planks on/off, groups on/off, MIDI
+  doing) with a small circle, and the score, which takes most of the space (also on phones) (always visible; zoom, planks on/off, groups on/off, MIDI
   export).
 - Side panel (cards): ANSWER (mode, initiative, timing, latency, hutsune), MEMORY (learn, clear,
   export/import), PLANKS (sample set; record/calibrate), INPUT (device, detection settings,

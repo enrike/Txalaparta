@@ -34,7 +34,7 @@
     'Sample set loaded': 'Juego de sonidos cargado', 'No plankPZL.wav files in that folder': 'No hay archivos plankPZL.wav en esa carpeta',
     'Recording saved': 'Grabación guardada', 'Start audio': 'Activar audio',
     'Silence: tempo reset': 'Silencio: tempo reiniciado',
-    'Proposal': 'Propuesta',
+    'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
   };
