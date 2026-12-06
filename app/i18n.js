@@ -77,7 +77,7 @@
     'phrases learnt': 'esaldi ikasita',
     'INPUT': 'SARRERA', 'Source': 'Iturria', 'Microphone': 'Mikrofonoa', 'Virtual player': 'Txalapartari birtuala',
     'Threshold': 'Atalasea', 'Min. level': 'Gutxieneko maila', 'Round trip': 'Joan-etorria', 'Measure': 'Neurtu',
-    'Ignore own sound': 'Bere soinuari ez entzun', 'Auto latency': 'Latentzia automatikoa',
+    'Ignore own sound': 'Ez entzun soinu propioa', 'Auto latency': 'Latentzia automatikoa',
     'VIRTUAL PLAYER': 'TXALAPARTARI BIRTUALA', 'Play': 'Jo', 'Stop': 'Gelditu', 'Tempo': 'Tempoa', 'Style': 'Estiloa',
     'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'Follows the machine': 'Makinari jarraitzen dio',
     'Direct (no speaker)': 'Zuzenean (bozgorailurik gabe)',
