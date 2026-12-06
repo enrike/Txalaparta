@@ -59,6 +59,7 @@ input[type=range]{accent-color:var(--dark)}
 .card h3{margin:0 0 6px;font-size:11px;font-weight:400;color:var(--muted);letter-spacing:.04em}
 .row{display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap}
 .row>label:first-child{width:92px;color:var(--ink2)}
+.row.sess label{color:var(--ink2)}#bScoreMidi{margin-left:auto}
 .row select{flex:1;min-height:26px;border:1px solid var(--border);border-radius:4px;background:#fff}
 .sl{display:grid;grid-template-columns:92px minmax(0,1fr) 52px;gap:6px;align-items:center;margin:4px 0}
 .sl label{color:var(--ink2)}.sl output{font:11.5px var(--mono);text-align:right;color:var(--ink2)}
@@ -130,12 +131,22 @@ input[type=range]{accent-color:var(--dark)}
         <label><input type="checkbox" id="scGroups" checked><span data-t="Groups"></span></label>
         <label><input type="checkbox" id="scAudio" checked><span data-t="Audio"></span></label>
         <label><span data-t="Zoom"></span><input type="range" id="scZoom" min="2" max="20" step="0.5" value="6"></label>
+        <button class="btn small" id="bScoreMidi" data-tt="Export the score as a MIDI file">⤓ MIDI</button>
       </div>
       <div id="scoreWrap"><canvas id="score"></canvas></div>
     </div>
   </div>
 
   <div id="side">
+    <div class="card"><h3 data-t="SETTINGS"></h3>
+      <div class="row sess"><label data-t="Session"></label><select id="pSess"></select>
+        <button class="btn small danger" id="bSessDel" data-tt="Remove the selected session from the list (its file is not deleted)">×</button>
+        <button class="btn small dark" id="bSessSave" data-t="Save" data-tt="Save the session (settings, memory and sound set) to a JSON file"></button>
+        <button class="btn small" id="bSessImp" data-t="Import" data-tt="Import Txalaparta JSON session(s): select one or several files"></button>
+        <input type="file" id="fSess" accept=".json,application/json" multiple hidden></div>
+      <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
+        <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
+    </div>
     <div class="card"><h3 data-t="ANSWER"></h3>
       <div class="row"><label data-t="Mode"></label><select id="pMode">
         <option value="intent" data-t="Intention"></option><option value="imitation" data-t="Imitation"></option>
@@ -145,8 +156,7 @@ input[type=range]{accent-color:var(--dark)}
       <label class="tog"><input type="checkbox" id="pHutsune" checked><span data-t="Detect hutsunes"></span></label>
     </div>
     <div class="card"><h3 data-t="MEMORY"></h3>
-      <label class="tog"><input type="checkbox" id="pLearn" checked><span data-t="Learn"></span></label>
-      <div class="row"><span class="mono" id="memInfo"></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><label class="tog"><input type="checkbox" id="pLearn" checked><span data-t="Learn"></span></label><span class="mono" id="memInfo"></span></div>
       <div class="row"><button class="btn small danger" id="bClear" data-t="Clear"></button><span class="sp" style="flex:1"></span>
         <button class="btn small" id="bExport" data-t="Export"></button><button class="btn small" id="bImport" data-t="Import"></button>
         <input type="file" id="fImport" accept=".json,application/json" hidden></div>
@@ -167,6 +177,14 @@ input[type=range]{accent-color:var(--dark)}
       <div class="row"><button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
       <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bDefault" data-t="Default sounds"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
+    <div class="card"><h3>MIDI</h3>
+      <div class="row" id="midiOff"><button class="btn small" id="bMidi" data-t="Enable MIDI"></button><span class="muted" id="midiMsg"></span></div>
+      <div id="midiOn" hidden>
+        <div class="row"><label data-t="MIDI in"></label><select id="pMidiIn"></select></div>
+        <div class="row"><label data-t="MIDI out"></label><select id="pMidiOut"></select></div>
+        <div class="muted" style="font-size:11.5px" data-t="midi-info"></div>
+      </div>
+    </div>
     <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
@@ -182,18 +200,20 @@ input[type=range]{accent-color:var(--dark)}
 <div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
-<script>window.TXALA_V = 'edb01e4';</script>
-<script src="i18n.js?v=edb01e4"></script>
-<script src="../engine/tempo.js?v=edb01e4"></script>
-<script src="../engine/memory.js?v=edb01e4"></script>
-<script src="../engine/samples.js?v=edb01e4"></script>
-<script src="../engine/virtual-player.js?v=edb01e4"></script>
-<script src="../engine/engine.js?v=edb01e4"></script>
-<script src="../engine/planks.js?v=edb01e4"></script>
-<script src="../engine/calib.js?v=edb01e4"></script>
-<script src="../audio/detector-worklet.js?v=edb01e4"></script>
-<script src="views.js?v=edb01e4"></script>
-<script src="calibrate.js?v=edb01e4"></script>
-<script src="app.js?v=edb01e4"></script>
+<script>window.TXALA_V = '395217d';</script>
+<script src="i18n.js?v=395217d"></script>
+<script src="../engine/tempo.js?v=395217d"></script>
+<script src="../engine/memory.js?v=395217d"></script>
+<script src="../engine/samples.js?v=395217d"></script>
+<script src="../engine/virtual-player.js?v=395217d"></script>
+<script src="../engine/engine.js?v=395217d"></script>
+<script src="../engine/planks.js?v=395217d"></script>
+<script src="../engine/calib.js?v=395217d"></script>
+<script src="../engine/midifile.js?v=395217d"></script>
+<script src="../engine/session.js?v=395217d"></script>
+<script src="../audio/detector-worklet.js?v=395217d"></script>
+<script src="views.js?v=395217d"></script>
+<script src="calibrate.js?v=395217d"></script>
+<script src="app.js?v=395217d"></script>
 </body>
 </html>

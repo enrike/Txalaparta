@@ -38,12 +38,12 @@
       return;
     }
     const ang = (t) => ((t - ref) / P) * 2 * Math.PI - Math.PI / 2;
-    // hits of the last ~1.5 bars, fading with age
-    const since = m.now - 1.5 * P;
+    // hits of the last ~3/4 bar, fading out before the hand comes round again
+    const FADE = 0.75 * P, since = m.now - FADE;
     const dot = (e, col, rr) => {
-      const age = Math.max(0, (m.now - e.t) / (1.5 * P));
+      const age = Math.max(0, (m.now - e.t) / FADE);
       const a = ang(e.t);
-      g.globalAlpha = Math.max(0.1, 1 - age);
+      g.globalAlpha = Math.max(0, 1 - age);
       g.fillStyle = col;
       g.beginPath(); g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, Math.max(2.5, radius(e.amp) * k), 0, 2 * Math.PI); g.fill();
     };

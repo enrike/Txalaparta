@@ -7,7 +7,8 @@
 (function () {
   'use strict';
   const VERSION = '0.1.0';
-  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer, PlankClassifier, chooseLevels } = globalThis.Txala;
+  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer, PlankClassifier, chooseLevels,
+    makeSession, readSession, sessionFileName, SESSION_DEFAULTS, scoreToMidi } = globalThis.Txala;
   const { drawCircle, drawScore } = globalThis.TxalaViews;
   const t = (s) => I18N.t(s);
   const $ = (id) => document.getElementById(id);
@@ -19,11 +20,10 @@
     get (k, d) { try { const v = localStorage.getItem('txala-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
     set (k, v) { try { localStorage.setItem('txala-' + k, JSON.stringify(v)); } catch (e) {} },
   };
-  const S = Object.assign({
-    mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,
-    delta: 0.03, floorDb: -50, roundTrip: 0.12, selfFilter: true, autoLatency: true,
-    vBpm: 70, vStyle: 'varied', vFollow: 0.6, vDirect: false, device: '', vol: 1,
-    scGroups: true, scAudio: true, scZoom: 6, listen: true, answer: true,
+  // the session settings (engine/session.js) plus those of this computer
+  const S = Object.assign({}, SESSION_DEFAULTS, {
+    roundTrip: 0.12, vDirect: false, device: '', vol: 1, listen: true, answer: true,
+    midi: false, midiIn: '', midiOut: '',
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
 
@@ -44,6 +44,10 @@
     const cut = now - 40; while (M.env.length && M.env[0][0] < cut) M.env.shift();
   }
 
+  // the whole score since the start (or Reset), for the MIDI export
+  const LOG = { human: [], machine: [], marks: [] };
+  const logPush = (k, e) => { const a = LOG[k]; a.push(e); if (a.length > 50000) a.splice(0, 10000); };
+
   // ---------------------------------------------------------------- engine
   let eng, chooser = null, buffers = [], numPlanks = 3, setName = '';
   const machineBars = new Map();   // bar → {first playAt, n, vel sum, group}
@@ -51,7 +55,7 @@
 
   function engParams () {
     return { mode: S.mode, initiative: S.initiative, timing: S.timing, hutsune: S.hutsune, learning: S.learning,
-      selfFilter: S.selfFilter && !directMode(), autoLatency: S.autoLatency && !directMode(), roundTrip: directMode() ? 0.002 : S.roundTrip,
+      selfFilter: S.selfFilter && !noMic(), autoLatency: S.autoLatency && !noMic(), roundTrip: noMic() ? 0.002 : S.roundTrip,
       answer: S.answer, numPlanks };
   }
   function makeEngine () {
@@ -64,6 +68,8 @@
     playSample(h.plank, h.vel, h.playAt, master);
     const amp = Math.pow(10, (-36 + 30 * h.vel) / 20);
     M.machine.push({ t: h.t, amp, lvl: h.vel, plank: h.plank, bar: h.bar });
+    logPush('machine', { t: h.t, lvl: h.vel, plank: h.plank });
+    midiNote(1, h.plank, h.vel, h.playAt);
     let mb = machineBars.get(h.bar);
     if (!mb) {
       mb = { first: h.playAt, n: 0, vel: 0, heard: false, group: { t0: h.t, t1: h.t, label: pendingProposal } };
@@ -79,7 +85,7 @@
     switch (e.type) {
       case 'phraseStart':
         M.P = eng.P; M.barStart = e.t;
-        M.phrases.push({ t: e.t, bar: e.bar });
+        M.phrases.push({ t: e.t, bar: e.bar }); logPush('marks', { t: e.t, text: String(e.bar) });
         curGroup = { t0: e.t, t1: e.t }; M.groups.human.push(curGroup);
         $('sBar').textContent = e.bar;
         if (eng.P) $('sTempo').textContent = (60 / eng.P).toFixed(1);
@@ -87,6 +93,8 @@
         break;
       case 'hit':
         M.human.push({ t: e.t, amp: e.amp, lvl: eng.norm(e.amp), plank: e.plank, bar: e.bar });
+        logPush('human', { t: e.t, lvl: eng.norm(e.amp), plank: e.plank });
+        if (!midiInPort) midiNote(0, e.plank || 0, eng.norm(e.amp), null);
         if (curGroup) curGroup.t1 = e.t;
         $('sHits').textContent = e.n; flash('lHit', 90);
         break;
@@ -94,7 +102,7 @@
         $('sHits').textContent = e.n; memDirty = true;
         break;
       case 'hutsune':
-        M.hutsunes.push(e.t); M.barStart = e.t; M.phrases.push({ t: e.t, bar: e.bar });
+        M.hutsunes.push(e.t); M.barStart = e.t; M.phrases.push({ t: e.t, bar: e.bar }); logPush('marks', { t: e.t, text: 'hutsune' });
         $('sBar').textContent = e.bar; $('sHits').textContent = '0';
         flash('lHut', 400);
         break;
@@ -104,6 +112,7 @@
       case 'answer': showMachine(e); break;
       case 'proposal': showProposal(e); break;
       case 'reset':
+        machineBars.clear();   // bar numbers start again
         M.P = null; M.barStart = null; $('sTempo').textContent = '–'; $('sBar').textContent = '0';
         $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
         toast(t('Silence: tempo reset'));
@@ -165,9 +174,10 @@
     sendDetParams();
     makeEngine();
     // the sounds may still be downloading: listening starts now, the machine plays once they are in
-    loadDefaultSet().then(async () => { const own = await IDB.get('ownSet'); if (own) useOwnSet(own, false); })
+    loadDefaultSet().then(async () => { const own = await IDB.get('ownSet'); if (own) useOwnSet(own, false); if (wantedPlanks) usePlanksNamed(wantedPlanks); })
       .catch(e => toast(t('Could not load the sounds') + ': ' + (e.message || e), 6000));
-    if (!directMode()) await openMic(S.device).catch(micError);
+    if (S.midi) enableMidi();
+    if (!noMic()) await openMic(S.device).catch(micError);
     await ctx.resume();
     setInterval(tick, 10);
     requestAnimationFrame(draw);
@@ -197,6 +207,7 @@
   function micStatus () {   // always visible in INPUT: is the microphone really delivering sound?
     const el = $('micInfo');
     if (directMode()) { el.textContent = t('virtual player direct: microphone off'); el.className = 'muted'; return; }
+    if (midiInPort) { el.textContent = t('MIDI in: microphone off') + ' · ' + midiInPort.name; el.className = 'muted'; return; }
     if (!micStream) { el.textContent = t('Microphone not available') + (micErr ? ': ' + micErr : ''); el.className = 'warn'; return; }
     const tr = micStream.getAudioTracks()[0], st = tr ? tr.getSettings() : {};
     const live = tr && tr.readyState === 'live' && !tr.muted;
@@ -366,6 +377,8 @@
   function tick () {
     if (!ctx || !eng) return;
     const now = ctx.currentTime;
+    // MIDI hits go in once the engine's clock (DET_LAG behind) has reached them
+    while (midiQ.length && midiQ[0].t <= now - DET_LAG) { const h = midiQ.shift(); if (S.listen && !measuring) eng.hit(h); }
     if (S.listen && !measuring) eng.tick(now - DET_LAG);
     vpTick(now);
     // the virtual player hears the machine's phrases when they start
@@ -408,14 +421,16 @@
       vpNext = vp.plan();
     }
   }
-  // in direct mode the microphone is closed and the machine is not heard by the detector,
-  // so the round trip is only the detector's own (≈ 0)
-  let wasDirect = false;
+  // in direct mode and with MIDI in the microphone is closed and the machine is not heard by
+  // the input, so the round trip is only the detector's own (≈ 0)
+  const noMic = () => directMode() || !!midiInPort;
+  const source = () => directMode() ? 'direct' : midiInPort ? 'midi' : 'mic';
+  let wasSource = 'mic';
   async function applyRouting () {
     if (!ctx) return;
     // another input: what was learnt about tempo and latency does not apply to it
-    if (directMode() !== wasDirect && eng) { eng.reset(); wasDirect = directMode(); }
-    if (directMode()) closeMic();
+    if (source() !== wasSource && eng) { eng.reset(); machineBars.clear(); midiQ.length = 0; wasSource = source(); }
+    if (noMic()) { closeMic(); micStatus(); }
     else if (!micStream) await openMic(S.device).catch(micError);
     if (eng) eng.set(engParams());
   }
@@ -424,7 +439,7 @@
   // ---------------------------------------------------------------- latency measurement
   function measureLatency () {
     if (!ctx || measuring || !chooser) return;
-    if (directMode()) return;
+    if (noMic()) return;
     toast(t('Measuring latency… keep quiet'), 5000);
     const times = [], t0 = ctx.currentTime + 0.4, found = [];
     for (let i = 0; i < 8; i++) { const w = t0 + i * 0.6; times.push(w); playSample(0, 0.8, w, master); }
@@ -515,14 +530,21 @@
   // ---------------------------------------------------------------- controls
   const fmt = { initiative: v => (+v).toFixed(2), timing: v => Math.round(v * 100) + ' %', delta: v => (+v).toFixed(3),
     floorDb: v => v + ' dB', vBpm: v => v, vFollow: v => (+v).toFixed(2) };
+  const syncers = [];   // put every control back in step with S (after loading a session)
   const bindSlider = (id, key, out, after) => {
-    const el = $(id); el.value = S[key];
-    const upd = () => { S[key] = +el.value; if (out) $(out).textContent = fmt[key](el.value); save(); after && after(); };
-    el.addEventListener('input', upd); if (out) $(out).textContent = fmt[key](el.value);
+    const el = $(id);
+    const show = () => { el.value = S[key]; if (out) $(out).textContent = fmt[key](el.value); };
+    el.addEventListener('input', () => { S[key] = +el.value; if (out) $(out).textContent = fmt[key](el.value); save(); after && after(); });
+    show(); syncers.push(show);
   };
-  const bindCheck = (id, key, after) => { const el = $(id); el.checked = S[key]; el.onchange = () => { S[key] = el.checked; save(); after && after(); }; };
+  const bindCheck = (id, key, after) => {
+    const el = $(id), show = () => { el.checked = S[key]; };
+    el.onchange = () => { S[key] = el.checked; save(); after && after(); };
+    show(); syncers.push(show);
+  };
   const toEngine = () => eng && eng.set(engParams());
 
+  syncers.push(() => { $('pMode').value = S.mode; $('vStyle').value = S.vStyle; showInit(); });
   $('pMode').value = S.mode;
   $('pMode').onchange = () => { S.mode = $('pMode').value; save(); toEngine(); showInit(); };
   const showInit = () => { $('rowInit').style.opacity = S.mode === 'intent' ? 1 : 0.4; };
@@ -537,11 +559,13 @@
   $('pRT').addEventListener('input', () => { S.roundTrip = +$('pRT').value; showRT(); save(); toEngine(); });
   bindCheck('pSelf', 'selfFilter', toEngine);
   bindCheck('pAutoLat', 'autoLatency', toEngine);
-  $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!directMode()) openMic(S.device).catch(micError); };
+  $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!noMic()) openMic(S.device).catch(micError); };
   bindSlider('vBpm', 'vBpm', 'oBpm', () => { if (vp) vp.P = 60 / S.vBpm; });
   $('vStyle').value = S.vStyle;
-  $('vStyle').onchange = () => { S.vStyle = $('vStyle').value; save(); if (vp) { const st = STYLES[S.vStyle]; vp.o.style = st.style; vp.style = st.style.slice(); vp.o.improvise = st.improvise; } };
-  bindSlider('vFollow', 'vFollow', 'oFollow', () => { if (vp) { vp.o.follow = S.vFollow; vp.o.coupling = 0.5 * S.vFollow; } });
+  const vpStyle = () => { if (vp) { const st = STYLES[S.vStyle] || STYLES.varied; vp.o.style = st.style; vp.style = st.style.slice(); vp.o.improvise = st.improvise; } };
+  const vpFollow = () => { if (vp) { vp.o.follow = S.vFollow; vp.o.coupling = 0.5 * S.vFollow; } };
+  $('vStyle').onchange = () => { S.vStyle = $('vStyle').value; save(); vpStyle(); };
+  bindSlider('vFollow', 'vFollow', 'oFollow', vpFollow);
   bindCheck('vDirect', 'vDirect', applyRouting);
   $('vol').value = S.vol;
   $('vol').oninput = () => { S.vol = +$('vol').value; if (master) master.gain.value = S.vol; save(); };
@@ -550,11 +574,12 @@
     const b = $(id), show = () => b.classList.toggle('on', S[key]);
     b.onclick = () => { S[key] = !S[key]; show(); save(); after && after(); }; show();
   };
-  toggleBtn('bListen', 'listen', () => { if (!S.listen && eng) eng.reset(); });
+  toggleBtn('bListen', 'listen', () => { if (!S.listen && eng) { eng.reset(); machineBars.clear(); } });
   toggleBtn('bAnswer', 'answer', toEngine);
   $('bReset').onclick = () => {
     if (!eng) return;
-    eng.reset(); machineBars.clear();
+    eng.reset(); machineBars.clear(); midiQ.length = 0;
+    for (const k in LOG) LOG[k].length = 0;
     for (const k of ['human', 'machine', 'phrases', 'hutsunes']) M[k].length = 0;
     M.groups.human.length = 0; M.groups.machine.length = 0; M.P = null; M.barStart = null;
     $('sBar').textContent = '0'; $('sTempo').textContent = '–'; $('sHits').textContent = '–';
@@ -562,6 +587,172 @@
   };
   bindCheck('scAudio', 'scAudio'); bindCheck('scGroups', 'scGroups');
   bindSlider('scZoom', 'scZoom');
+
+
+  // ---------------------------------------------------------------- sessions (ixi guide §5)
+  // The list keeps the content of each session (a web page cannot open a file again by its path).
+  let sessions = LS.get('sessions', []), selSession = LS.get('session', null);
+  const saveSessions = () => { LS.set('sessions', sessions); LS.set('session', selSession); };
+  const sessSel = $('pSess');
+  function showSessions () {
+    sessSel.innerHTML = '';
+    // a hidden empty choice: while the list is open nothing is selected, so picking the
+    // selected session again also fires "change" and reloads it
+    const o0 = document.createElement('option'); o0.value = ''; o0.hidden = true; o0.disabled = true;
+    o0.textContent = t(sessions.length ? 'None selected' : 'No sessions'); sessSel.appendChild(o0);
+    for (const x of sessions) { const o = document.createElement('option'); o.value = x.name; o.textContent = x.name; sessSel.appendChild(o); }
+    sessSel.value = sessions.some(x => x.name === selSession) ? selSession : '';
+    $('bSessDel').disabled = !sessSel.value;
+  }
+  sessSel.addEventListener('pointerdown', () => { sessSel.value = ''; });
+  sessSel.addEventListener('blur', () => { if (!sessSel.value) showSessions(); });
+  sessSel.onchange = () => {
+    const x = sessions.find(s => s.name === sessSel.value);
+    if (!x) return;
+    selSession = x.name; saveSessions(); showSessions();
+    applySession(x.data);
+    toast(t('Session loaded') + ': ' + x.name);
+  };
+  // applies a session; switching never starts or stops listening, answering or the virtual player
+  function applySession (data) {
+    const r = readSession(data);
+    applySettings(r.settings);
+    LS.set('memory', r.memory);
+    if (eng) { eng.clearMemory(); if (r.memory) try { eng.importMemory(r.memory); } catch (e) {} showMem(); }
+    if (r.planks) usePlanksNamed(r.planks);
+  }
+  function applySettings (st) {
+    Object.assign(S, st); save();
+    syncers.forEach(f => f());
+    sendDetParams(); toEngine(); vpStyle(); vpFollow(); if (vp) vp.P = 60 / S.vBpm;
+  }
+  // the sound set of a session: the default one, or the recorded one if it is the same; a set
+  // loaded from a folder has to be loaded again by hand
+  let wantedPlanks = null;
+  async function usePlanksNamed (name) {
+    if (name === setName) return;
+    if (!chooser) { wantedPlanks = name; return; }   // still loading: decided when the sounds are in
+    wantedPlanks = null;
+    if (name === '0salazar4' && defaultBufs) { useSet('0salazar4', defaultBufs, null); IDB.set('ownSet', null); return; }
+    const own = await IDB.get('ownSet');
+    if (own && own.name === name) { useOwnSet(own, false); return; }
+    toast(t('Sound set not found') + ': ' + name + ' — ' + t('load its folder'), 6000);
+  }
+  $('bSessDel').onclick = () => {
+    sessions = sessions.filter(x => x.name !== selSession); selSession = null;
+    saveSessions(); showSessions();
+  };
+  $('bSessSave').onclick = async () => {
+    const data = makeSession(S, eng ? eng.exportMemory() : LS.get('memory', null), setName || null);
+    const text = JSON.stringify(data, null, 1), suggested = sessionFileName(setName);
+    let name = suggested;
+    if (window.showSaveFilePicker) {   // lets the person choose the name (Chrome, Edge)
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: suggested, types: [{ description: 'Txalaparta session', accept: { 'application/json': ['.json'] } }] });
+        const w = await h.createWritable(); await w.write(text); await w.close(); name = h.name;
+      } catch (e) { if (e.name === 'AbortError') return; download(new Blob([text], { type: 'application/json' }), suggested); }
+    } else download(new Blob([text], { type: 'application/json' }), suggested);
+    name = name.replace(/\.json$/i, '');
+    sessions = sessions.filter(x => x.name !== name).concat([{ name, data }]);
+    selSession = name; saveSessions(); showSessions();
+    toast(t('Session saved') + ': ' + name);
+  };
+  $('bSessImp').onclick = () => $('fSess').click();
+  $('fSess').onchange = async (ev) => {
+    const files = [...ev.target.files]; ev.target.value = '';
+    const bad = [], added = [];
+    for (const f of files) {
+      try { const data = JSON.parse(await f.text()); readSession(data); added.push({ name: f.name.replace(/\.json$/i, ''), data }); }
+      catch (e) { bad.push(f.name); }
+    }
+    for (const x of added) sessions = sessions.filter(y => y.name !== x.name).concat([x]);
+    if (added.length) { selSession = added[0].name; saveSessions(); showSessions(); applySession(added[0].data); toast(t('Session loaded') + ': ' + added[0].name); }
+    if (bad.length) toast(t('Not a Txalaparta session') + ': ' + bad.join(', '), 6000);
+  };
+  // two-click buttons (the first click arms them for 3 s)
+  function confirmButton (b, label, action) {
+    let armed = null;
+    b.onclick = () => {
+      if (!armed) { b.classList.add('armed'); b.textContent = t('Sure?'); armed = setTimeout(() => { armed = null; b.classList.remove('armed'); b.textContent = t(label); }, 3000); return; }
+      clearTimeout(armed); armed = null; b.classList.remove('armed'); b.textContent = t(label);
+      action();
+    };
+  }
+  confirmButton($('bSessNew'), 'new session', () => {
+    applySettings(SESSION_DEFAULTS);
+    LS.set('memory', null); if (eng) { eng.clearMemory(); showMem(); }
+    selSession = null; saveSessions(); showSessions();
+    toast(t('New session'));
+  });
+  confirmButton($('bSessReset'), 'reset to default', () => { applySettings(SESSION_DEFAULTS); toast(t('Default settings')); });
+
+  // ---------------------------------------------------------------- MIDI
+  // In: pads instead of the microphone, note 36 = plank 0 upwards. Out: the hits as notes,
+  // human on channel 1, machine on channel 2 (as in the score export).
+  let midiAccess = null, midiInPort = null, midiOutPort = null;
+  const midiQ = [];
+  // the AudioContext time whose sound is at the speaker at performance time p (and back):
+  // with this clock a pad hit and the machine's sound are on the same timeline
+  function clockPair () {
+    const o = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (o && o.performanceTime > 0) return { c: o.contextTime, p: o.performanceTime };
+    return { c: ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0), p: performance.now() };
+  }
+  const ctxTimeOf = (p) => { const k = clockPair(); return k.c + (p - k.p) / 1000; };
+  const perfTimeOf = (c) => { const k = clockPair(); return k.p + (c - k.c) * 1000; };
+  async function enableMidi () {
+    if (!navigator.requestMIDIAccess) { $('midiMsg').textContent = t('MIDI is not available in this browser'); $('bMidi').disabled = true; return; }
+    try { midiAccess = await navigator.requestMIDIAccess(); }
+    catch (e) { $('midiMsg').textContent = t('MIDI not allowed'); S.midi = false; save(); return; }
+    S.midi = true; save();
+    $('midiOff').hidden = true; $('midiOn').hidden = false;
+    midiAccess.onstatechange = () => { fillMidi(); connectMidi(); };
+    fillMidi(); connectMidi();
+  }
+  function fillMidi () {
+    if (!midiAccess) return;
+    for (const [id, ports, key] of [['pMidiIn', midiAccess.inputs, 'midiIn'], ['pMidiOut', midiAccess.outputs, 'midiOut']]) {
+      const sel = $(id); sel.innerHTML = '';
+      const o0 = document.createElement('option'); o0.value = ''; o0.textContent = t('off'); sel.appendChild(o0);
+      for (const p of ports.values()) { const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; sel.appendChild(o); }
+      sel.value = [...ports.keys()].includes(S[key]) ? S[key] : '';
+    }
+  }
+  function connectMidi () {
+    const inp = (S.midiIn && midiAccess.inputs.get(S.midiIn)) || null;
+    if (midiInPort && midiInPort !== inp) midiInPort.onmidimessage = null;
+    midiInPort = inp; if (inp) inp.onmidimessage = onMidiIn;
+    midiOutPort = (S.midiOut && midiAccess.outputs.get(S.midiOut)) || null;
+    applyRouting();
+  }
+  $('bMidi').onclick = enableMidi;
+  $('pMidiIn').onchange = () => { S.midiIn = $('pMidiIn').value; save(); connectMidi(); };
+  $('pMidiOut').onchange = () => { S.midiOut = $('pMidiOut').value; save(); connectMidi(); };
+  function onMidiIn (ev) {
+    const [st, n, v] = ev.data;
+    if (!ctx || (st & 0xf0) !== 0x90 || !v) return;   // note-ons only
+    const vel = v / 127, amp = Math.pow(10, (-36 + 30 * vel) / 20);   // as the machine's own levels
+    const tt = ev.timeStamp ? ctxTimeOf(ev.timeStamp) : ctx.currentTime;
+    midiQ.push({ t: tt, amp, plank: Math.max(0, Math.min(9, n - 36)) });
+    midiQ.sort((a, b) => a.t - b.t);
+  }
+  // ch 0 = human, 1 = machine; at = AudioContext time the hit is played (null = now)
+  function midiNote (ch, plank, vel, at) {
+    if (!midiOutPort) return;
+    const n = Math.max(0, Math.min(127, 36 + (plank || 0))), v = Math.max(1, Math.min(127, Math.round(1 + 126 * vel)));
+    const when = at === null ? performance.now() : Math.max(performance.now(), perfTimeOf(at));
+    try { midiOutPort.send([0x90 | ch, n, v], when); midiOutPort.send([0x80 | ch, n, 0], when + 100); } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- score export (MIDI file)
+  $('bScoreMidi').onclick = () => {
+    if (!LOG.human.length && !LOG.machine.length) { toast(t('Nothing to export yet')); return; }
+    const now = ctx ? ctx.currentTime : Infinity;
+    const f = scoreToMidi({ human: LOG.human, machine: LOG.machine.filter(h => h.t <= now), marks: LOG.marks },
+      { human: t('human'), machine: t('machine') });
+    download(new Blob([f], { type: 'audio/midi' }), 'txalaparta-score-' + stamp() + '.mid');
+    toast(t('Score exported'));
+  };
 
   // language
   const langSel = $('pLang');
@@ -574,6 +765,7 @@
     $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
     showMem(); renderHelp();
     showSet(); if (globalThis.TxalaCalib) TxalaCalib.relabel();
+    showSessions(); fillMidi();
   }
 
   // ---------------------------------------------------------------- help
@@ -591,6 +783,8 @@
 <h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
 <h2 id="hPlanks">PLANKS: your own sounds</h2><p><b>Record my txalaparta…</b> is the easy way: hit each plank about ten times, soft to loud, and the app cuts the hits, uses them as the machine's sounds and learns to recognise which plank you hit (your hits then show one shade per plank in the score, and the machine answers with the planks you use). <b>Test recognition</b> shows which plank it hears. The set is kept in this browser; <b>Download (.zip)</b> saves it as a folder of WAV files.</p><p>You can also prepare the sounds yourself: put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
 <p>Record in a quiet room, mono, with your own sticks: several hits per spot, soft to loud, letting each one ring out. Cut each hit from just before the attack until it dies out, add a short fade-out, and normalise every file (the app sets the volume). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Full guide</a>.</p>
+<h2>SETTINGS: sessions</h2><p>A session keeps the settings, what the machine has learnt and the sound set. <b>Save</b> writes it to a JSON file and adds it to the list; <b>Import</b> adds session files; picking one in the list applies it (picking it again reloads it); <b>×</b> removes it from the list (the file is kept). <b>new session</b> starts from scratch (default settings, empty memory) and <b>reset to default</b> only resets the settings; both need two clicks. The microphone, the round trip, the volume and MIDI belong to this computer and are not saved in sessions. A sound set loaded from a folder has to be loaded again.</p>
+<h2>MIDI</h2><p><b>Enable MIDI</b> (the browser asks for permission; not available on iPhone/iPad). <b>MIDI in</b> lets you play with pads instead of the microphone: note 36 = plank 1, 37 = plank 2… <b>MIDI out</b> sends the hits as notes: you on channel 1, the machine on channel 2. <b>⤓ MIDI</b>, above the score, saves everything played since the start (or <b>Reset</b>) as a MIDI file, with the same notes and channels.</p>
 <h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
     es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
 <p>Toca la txalaparta cerca del dispositivo: la app escucha por el micrófono y toca la parte del segundo intérprete, respondiendo medio compás después de cada una de tus frases. Aprende cómo tocas mientras tocas.</p>
@@ -605,6 +799,8 @@
 <h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
 <h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p><b>Grabar mi txalaparta…</b> es lo más fácil: golpea cada tabla unas diez veces, de suave a fuerte, y la app corta los golpes, los usa como sonidos de la máquina y aprende a reconocer qué tabla tocas (en la partitura tus golpes salen con un tono por tabla y la máquina responde con las tablas que usas). <b>Probar reconocimiento</b> muestra qué tabla oye. El juego se guarda en este navegador; <b>Descargar (.zip)</b> lo guarda como una carpeta de WAV.</p><p>También puedes preparar los sonidos tú: pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
 <p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.es.md" target="_blank" rel="noopener">Guía completa</a>.</p>
+<h2>AJUSTES: sesiones</h2><p>Una sesión guarda los ajustes, lo que ha aprendido la máquina y el juego de sonidos. <b>Guardar</b> la escribe en un archivo JSON y la añade a la lista; <b>Importar</b> añade archivos de sesión; al elegir una en la lista se aplica (si la eliges otra vez, se recarga); <b>×</b> la quita de la lista (el archivo no se borra). <b>nueva sesión</b> empieza de cero (ajustes por defecto, memoria vacía) y <b>valores por defecto</b> solo reinicia los ajustes; los dos necesitan dos clics. El micrófono, el ida y vuelta, el volumen y el MIDI son de este ordenador y no se guardan en las sesiones. Un juego de sonidos cargado de una carpeta hay que volver a cargarlo.</p>
+<h2>MIDI</h2><p><b>Activar MIDI</b> (el navegador pide permiso; no funciona en iPhone/iPad). <b>Entrada MIDI</b> permite tocar con pads en lugar del micrófono: nota 36 = tabla 1, 37 = tabla 2… <b>Salida MIDI</b> envía los golpes como notas: tú en el canal 1 y la máquina en el canal 2. <b>⤓ MIDI</b>, encima de la partitura, guarda todo lo tocado desde el principio (o desde <b>Reiniciar</b>) como archivo MIDI, con las mismas notas y canales.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
     eu: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
 <p>Jo txalaparta gailuaren ondoan: aplikazioak mikrofonoz entzuten du eta bigarren txalapartariaren zatia jotzen du, zure esaldi bakoitzaren ondoren buelta erdira erantzunez. Jotzen duzun bitartean ikasten du nola jotzen duzun.</p>
@@ -619,6 +815,8 @@
 <h2>TXALAPARTARI BIRTUALA</h2><p>Txalapartari simulatu bat, aplikazioa txalapartarik gabe probatzeko. <b>Zuzenean</b> aukerak hautemaileari zuzenean bidaltzen dio, bozgorailurik eta mikrofonorik gabe.</p>
 <h2 id="hPlanks">OHOLAK: zure soinuak</h2><p><b>Grabatu nire txalaparta…</b> da modurik errazena: jo ohol bakoitza hamar bat aldiz, leunetik gogorrera, eta aplikazioak kolpeak mozten ditu, makinaren soinu gisa erabiltzen ditu eta zein ohol jotzen duzun ezagutzen ikasten du (partituran zure kolpeak ohol bakoitzeko tonu batekin agertzen dira, eta makinak zuk erabiltzen dituzun oholekin erantzuten du). <b>Probatu ezagutza</b>k zein ohol entzuten duen erakusten du. Multzoa nabigatzaile honetan gordetzen da; <b>Deskargatu (.zip)</b> aukerak WAV karpeta gisa gordetzen du.</p><p>Soinuak zuk zeuk ere presta ditzakezu: jarri kolpe bakoitzeko fitxategi bat karpeta batean eta kargatu <b>Kargatu karpeta…</b> botoiarekin. Izenak: <code>plankPZL.wav</code> (edo .mp3…), non <b>P</b> = ohola (0–9), <b>Z</b> = oholaren gunea, muturretik erdirantz (0–4), <b>L</b> = maila, kolperik leunenetik gogorrenera (0–9). Ohol bakoitzeko gune bat eta 3–5 maila nahikoak dira.</p>
 <p>Grabatu gela isil batean, mono-n eta zure makilekin: hainbat kolpe leku bakoitzean, leunetik gogorrera, bakoitza amaitu arte jotzen utzita. Moztu kolpe bakoitza erasoaren aurretik apur bat hasita, itzali arte; jarri fade-out labur bat eta normalizatu fitxategi bakoitza (bolumena aplikazioak jartzen du). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.eu.md" target="_blank" rel="noopener">Gida osoa</a>.</p>
+<h2>EZARPENAK: saioak</h2><p>Saio batek ezarpenak, makinak ikasitakoa eta soinu multzoa gordetzen ditu. <b>Gorde</b> aukerak JSON fitxategi batean idazten du eta zerrendara gehitzen du; <b>Inportatu</b> aukerak saio fitxategiak gehitzen ditu; zerrendan bat aukeratzean aplikatzen da (berriro aukeratzen baduzu, berriz kargatzen da); <b>×</b> zerrendatik kentzen du (fitxategia ez da ezabatzen). <b>saio berria</b> hutsetik hasten da (ezarpen lehenetsiak, memoria hutsa) eta <b>balio lehenetsiak</b> ezarpenak bakarrik berrezartzen ditu; biek bi klik behar dituzte. Mikrofonoa, joan-etorria, bolumena eta MIDIa ordenagailu honenak dira eta ez dira saioetan gordetzen. Karpeta batetik kargatutako soinu multzoa berriro kargatu behar da.</p>
+<h2>MIDI</h2><p><b>Aktibatu MIDI</b> (nabigatzaileak baimena eskatzen du; ez dabil iPhone/iPad-en). <b>MIDI sarrera</b>k padekin jotzeko aukera ematen du mikrofonoaren ordez: 36 nota = 1. ohola, 37 = 2. ohola… <b>MIDI irteera</b>k kolpeak nota gisa bidaltzen ditu: zu 1. kanalean eta makina 2. kanalean. <b>⤓ MIDI</b> botoiak, partituraren gainean, hasieratik (edo <b>Berrabiarazi</b>-tik) jotako guztia MIDI fitxategi gisa gordetzen du, nota eta kanal berberekin.</p>
 <h2>Grabatu WAV</h2><p>WAV estereo bat grabatzen du: ezkerrean mikrofonoa, eskuinean makina.</p>`,
   };
   function renderHelp () { $('helpIn').innerHTML = (HELP[I18N.lang] || HELP.en) + `<p><button class="btn" id="bHelpClose">OK</button></p>`; $('bHelpClose').onclick = () => $('help').classList.remove('show'); }
@@ -664,5 +862,7 @@
   };
   globalThis.TxalaApp = { get eng () { return eng; }, get ctx () { return ctx; }, M, S,   // for tests and the console
     get classifier () { return classifier; }, get setName () { return setName; },
-    test: { playIn: (plank, vel, when) => playSample(plank, vel, when, inputBus), closeMic } };
+    LOG, test: { playIn: (plank, vel, when) => playSample(plank, vel, when, inputBus), closeMic,
+      midiMessage: (data, timeStamp) => onMidiIn({ data, timeStamp }), useMidiInput: (port) => { midiInPort = port; applyRouting(); },
+      midiOutput: (port) => { midiOutPort = port; } } };
 })();
