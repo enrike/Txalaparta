@@ -15,10 +15,10 @@
     'Initiative': 'Iniciativa', 'Timing': 'Momento', 'Detect hutsunes': 'Detectar hutsunes',
     'MEMORY': 'MEMORIA', 'Learn': 'Aprender', 'Clear': 'Borrar', 'Sure?': '¿Seguro?', 'Export': 'Exportar', 'Import': 'Importar',
     'phrases learnt': 'frases aprendidas',
-    'INPUT': 'ENTRADA', 'Source': 'Fuente', 'Microphone': 'Micrófono', 'Virtual player': 'Jugador virtual',
+    'INPUT': 'ENTRADA', 'Source': 'Fuente', 'Microphone': 'Micrófono', 'Virtual player': 'Intérprete virtual',
     'Threshold': 'Umbral', 'Min. level': 'Nivel mínimo', 'Round trip': 'Ida y vuelta', 'Measure': 'Medir',
     'Ignore own sound': 'Ignorar su propio sonido', 'Auto latency': 'Latencia automática',
-    'VIRTUAL PLAYER': 'JUGADOR VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
+    'VIRTUAL PLAYER': 'INTÉRPRETE VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
     'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'Follows the machine': 'Sigue a la máquina',
     'Direct (no speaker)': 'Directo (sin altavoz)',
     'PLANKS': 'TABLAS', 'Sample set': 'Juego de sonidos', 'Load folder…': 'Cargar carpeta…', 'planks': 'tablas', 'sounds': 'sonidos',
@@ -36,7 +36,7 @@
     'Silence: tempo reset': 'Silencio: tempo reiniciado',
     'Proposal': 'Propuesta',
     'open the app from an https:// address': 'abre la app desde una dirección https://',
-    'virtual player direct: microphone off': 'jugador virtual directo: micrófono apagado',
+    'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
   };
   const tables = { en: {}, es: ES };
   let lang = 'en';
