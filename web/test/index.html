@@ -26,7 +26,8 @@ button:disabled{opacity:.45;cursor:default}
 select,input[type=range]{font:inherit;font-size:15px}
 select{min-height:36px;max-width:100%}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
-.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:13px}
+.kv{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);gap:2px 12px;font-size:13px}.kv div{overflow-wrap:anywhere}
+@media(max-width:600px){.kv{grid-template-columns:minmax(0,1fr)}.kv div:nth-child(even){margin-bottom:4px}}
 .kv div:nth-child(odd){color:var(--muted)}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
 .warn{color:var(--rose)}.ok{color:var(--green)}
@@ -181,7 +182,7 @@ function showInfo () {
   info([
     ['Navegador', (ua ? ua.join(' ') : navigator.userAgent).replace(/</g, '')],
     ['Frecuencia', ctx.sampleRate + ' Hz'],
-    ['Latencia salida (según el navegador)', ctx.outputLatency !== undefined ? ms(out) : 'no informa', out > 0.1 ? 'warn' : ''],
+    ['Latencia salida (según el navegador)', ctx.outputLatency ? ms(out) : 'no informa', out > 0.1 ? 'warn' : ''],
     ['Cancelación de eco', ec, ecc], ['Supresión de ruido', ns, nsc], ['Control automático de ganancia', ag, agc],
     ['Canales del micro', s.channelCount || '?'],
   ]);
@@ -276,7 +277,7 @@ function runLatency (toDirect) {
       ['Variación (desv.)', ms(sd), sd > 0.005 ? 'warn' : ''], ['Mín – máx', ms(v[0]) + ' – ' + ms(v[v.length - 1])]];
     if (!toDirect) {
       latency = med;
-      if (ctx.outputLatency !== undefined) rows.push(['Entrada estimada', ms(Math.max(0, med - outL)) + ' (ida y vuelta − salida)']);
+      if (ctx.outputLatency) rows.push(['Entrada estimada', ms(Math.max(0, med - outL)) + ' (ida y vuelta − salida)']);
     }
     $('latRes').innerHTML = rows.map(([k, x, c]) => `<div>${k}</div><div class="${c || ''}">${x}</div>`).join('');
   }, 400 + 8 * 600 + 600);
