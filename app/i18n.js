@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Txalaparta — UI translations. Keys are the English text. Basque comes in a later step.
+// Txalaparta — UI translations (English, Spanish, Basque). Keys are the English text.
 (function () {
   const ES = {
     'Listen': 'Escuchar', 'Answer': 'Responder', 'Reset': 'Reiniciar', 'Vol': 'Vol', 'Rec WAV': 'Grabar WAV', 'Stop rec': 'Parar',
@@ -42,10 +42,54 @@
     'Record at least one plank first': 'Primero graba al menos una tabla', 'Only %n hits: record this plank again': 'Solo %n golpes: graba otra vez esta tabla',
     'calib-intro': 'Para cada tabla: pulsa Grabar y golpéala unas 8–12 veces, de muy suave a muy fuerte, dejando que cada golpe suene hasta apagarse. Golpea donde sueles tocar. Se para sola a los 12 golpes. En silencio, sin que suene nada más. Con esos golpes la máquina tocará con tu txalaparta y reconocerá qué tabla tocas.',
     'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
-    'open the app from an https:// address': 'abre la app desde una dirección https://',
+    'open the app from an https:// address': 'abre la app desde una dirección https://', 'late': 'tarde', 'Audio': 'Audio',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
   };
-  const tables = { en: {}, es: ES };
+  const EU = {
+    'Listen': 'Entzun', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
+    'Help': 'Laguntza', 'Hide panel': 'Ezkutatu panela', 'Show panel': 'Erakutsi panela',
+    'bar': 'buelta', 'bars/min': 'buelta/min', 'hits': 'kolpe', 'HIT': 'KOLPEA', 'PHRASE': 'ESALDIA', 'HUTSUNE': 'HUTSUNEA',
+    'Machine': 'Makina', 'following': 'jarraitzen', 'keeping the base': 'oinarriari eusten', 'proposing': 'proposatzen',
+    'imitating': 'imitatzen', 'memory': 'memoria', 'waiting for the tempo…': 'tempoaren zain…', 'not answering': 'ez du erantzuten',
+    'listening off': 'entzun gabe', 'late': 'berandu',
+    'figure': 'figura', 'speed up': 'azkartu', 'louder': 'gogorrago', 'softer': 'leunago',
+    'accepted': 'onartua', 'rejected': 'baztertua',
+    'ANSWER': 'ERANTZUNA', 'Mode': 'Modua', 'Intention': 'Asmoa', 'Imitation': 'Imitazioa',
+    'Memory': 'Memoria', 'Memory 1 bar': 'Memoria, buelta 1', 'Memory 2 bars': 'Memoria, 2 buelta',
+    'Initiative': 'Ekimena', 'Timing': 'Unea', 'Detect hutsunes': 'Hutsuneak hauteman',
+    'MEMORY': 'MEMORIA', 'Learn': 'Ikasi', 'Clear': 'Ezabatu', 'Sure?': 'Ziur?', 'Export': 'Esportatu', 'Import': 'Inportatu',
+    'phrases learnt': 'esaldi ikasita',
+    'INPUT': 'SARRERA', 'Source': 'Iturria', 'Microphone': 'Mikrofonoa', 'Virtual player': 'Txalapartari birtuala',
+    'Threshold': 'Atalasea', 'Min. level': 'Gutxieneko maila', 'Round trip': 'Joan-etorria', 'Measure': 'Neurtu',
+    'Ignore own sound': 'Bere soinuari ez entzun', 'Auto latency': 'Latentzia automatikoa',
+    'VIRTUAL PLAYER': 'TXALAPARTARI BIRTUALA', 'Play': 'Jo', 'Stop': 'Gelditu', 'Tempo': 'Tempoa', 'Style': 'Estiloa',
+    'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'Follows the machine': 'Makinari jarraitzen dio',
+    'Direct (no speaker)': 'Zuzenean (bozgorailurik gabe)',
+    'PLANKS': 'OHOLAK', 'Sample set': 'Soinu multzoa', 'Load folder…': 'Kargatu karpeta…', 'How to record them': 'Nola grabatu', 'planks': 'ohol', 'sounds': 'soinu',
+    'SETTINGS': 'EZARPENAK', 'Language': 'Hizkuntza',
+    'Score': 'Partitura', 'Planks': 'Oholak', 'Groups': 'Taldeak', 'Zoom': 'Zooma', 'Audio': 'Audioa',
+    'human': 'gizakia', 'machine': 'makina',
+    'Measuring latency… keep quiet': 'Latentzia neurtzen… isilik, mesedez',
+    'Latency: no hits heard. Turn the volume up.': 'Latentzia: ez da kolperik entzun. Igo bolumena.',
+    'Round trip measured': 'Joan-etorria neurtuta',
+    'Microphone not available': 'Mikrofonoa ez dago erabilgarri',
+    'Memory cleared': 'Memoria ezabatuta', 'Memory exported': 'Memoria esportatuta', 'Memory imported': 'Memoria inportatuta',
+    'Not a Txalaparta memory file': 'Ez da Txalapartaren memoria-fitxategia',
+    'Sample set loaded': 'Soinu multzoa kargatuta', 'No plankPZL sound files (.wav, .mp3…) in that folder': 'Karpeta horretan ez dago plankPZL soinu-fitxategirik (.wav, .mp3…)',
+    'Recording saved': 'Grabazioa gordeta', 'Start audio': 'Aktibatu audioa',
+    'Silence: tempo reset': 'Isilunea: tempoa berrabiarazita',
+    'Record my txalaparta…': 'Grabatu nire txalaparta…', 'Record my txalaparta': 'Grabatu nire txalaparta', 'Default sounds': 'Lehenetsitako soinuak',
+    'Plank recognition': 'Oholen ezagutza', 'off': 'itzalita', 'Plank': 'Ohola', 'Record': 'Grabatu', 'Again': 'Errepikatu',
+    'not recorded': 'grabatu gabe', 'Test recognition': 'Probatu ezagutza', 'Hit any plank': 'Jo edozein ohol',
+    'Use these sounds': 'Erabili soinu hauek', 'Download (.zip)': 'Deskargatu (.zip)', 'Close': 'Itxi', 'my txalaparta': 'nire txalaparta',
+    'Start audio first': 'Lehenik, aktibatu audioa', 'Record at least two planks first': 'Lehenik, grabatu gutxienez bi ohol',
+    'Record at least one plank first': 'Lehenik, grabatu gutxienez ohol bat', 'Only %n hits: record this plank again': '%n kolpe besterik ez: grabatu berriro ohol hau',
+    'calib-intro': 'Ohol bakoitzerako: sakatu Grabatu eta jo 8–12 aldiz, oso leun hasi eta oso gogor bukatu, kolpe bakoitza guztiz itzaltzen utzita. Jo ohi duzun lekuan. 12 kolperen ondoren berez gelditzen da. Isiltasunean, beste ezer entzun gabe. Kolpe horiekin makinak zure txalapartarekin joko du eta zein ohol jotzen duzun ezagutuko du.',
+    'Proposal': 'Proposamena', 'Loading sounds': 'Soinuak kargatzen', 'Starting…': 'Abiarazten…', 'Could not load the sounds': 'Ezin izan dira soinuak kargatu',
+    'open the app from an https:// address': 'ireki aplikazioa https:// helbide batetik',
+    'virtual player direct: microphone off': 'txalapartari birtuala zuzenean: mikrofonoa itzalita',
+  };
+  const tables = { en: {}, es: ES, eu: EU };
   let lang = 'en';
   try { lang = localStorage.getItem('txala-lang') || (navigator.language || 'en').slice(0, 2); } catch (e) {}
   if (!tables[lang]) lang = 'en';
@@ -58,5 +102,5 @@
     document.documentElement.lang = lang;
   }
   function setLang (l) { lang = tables[l] ? l : 'en'; try { localStorage.setItem('txala-lang', lang); } catch (e) {} apply(); }
-  globalThis.I18N = { t, apply, setLang, get lang () { return lang; }, langs: [['en', 'English'], ['es', 'Castellano']] };
+  globalThis.I18N = { t, apply, setLang, get lang () { return lang; }, langs: [['en', 'English'], ['es', 'Castellano'], ['eu', 'Euskara']] };
 })();
