@@ -101,9 +101,10 @@
     // seconds ruler
     g.fillStyle = C.lb;
     for (let s = Math.ceil(t0); s < t1; s++) g.fillRect(Math.round(X(s)), h - 12, 1, 4);
-    const np = Math.max(1, o.numPlanks);
     for (const L of lanes) {
-      const yOf = (e) => o.planks ? L.y0 + (L.y1 - L.y0) * ((Math.min(e.plank ?? 0, np - 1) + 0.5) / np) : (L.y0 + L.y1) / 2;
+      // height = level of the hit (0–1, relative to the player's range), as in the original score
+      const top = L.y0 + 10, bot = L.y1 - 7;
+      const yOf = (e) => bot - Math.max(0, Math.min(1, e.lvl ?? 0.5)) * (bot - top);
       // phrase boxes
       if (o.groups) {
         g.strokeStyle = L.col + '55'; g.lineWidth = 1;
@@ -118,7 +119,9 @@
       for (const e of m[L.key]) {
         if (e.t < t0 - 1 || e.t > t1) continue;
         g.globalAlpha = e.t > m.now ? 0.35 : 1;   // planned but not yet heard
-        g.beginPath(); g.arc(X(e.t), yOf(e), radius(e.amp) * 0.8, 0, 2 * Math.PI); g.fill();
+        const x = X(e.t), y = yOf(e);
+        g.fillRect(Math.round(x) - 0.5, y, 1, L.y1 - y);   // stem, so the height reads easily
+        g.beginPath(); g.arc(x, y, 5, 0, 2 * Math.PI); g.fill();
       }
       g.globalAlpha = 1;
     }

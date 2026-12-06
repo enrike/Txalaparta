@@ -23,7 +23,7 @@
     mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,
     delta: 0.03, floorDb: -50, roundTrip: 0.12, selfFilter: true, autoLatency: true,
     vBpm: 70, vStyle: 'varied', vFollow: 0.6, vDirect: false, device: '', vol: 1,
-    scPlanks: true, scGroups: true, scAudio: true, scZoom: 6, panel: true, listen: true, answer: true,
+    scGroups: true, scAudio: true, scZoom: 6, panel: true, listen: true, answer: true,
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
 
@@ -63,7 +63,7 @@
   function onPlay (h) {
     playSample(h.plank, h.vel, h.playAt, master);
     const amp = Math.pow(10, (-36 + 30 * h.vel) / 20);
-    M.machine.push({ t: h.t, amp, plank: h.plank, bar: h.bar });
+    M.machine.push({ t: h.t, amp, lvl: h.vel, plank: h.plank, bar: h.bar });
     let mb = machineBars.get(h.bar);
     if (!mb) {
       mb = { first: h.playAt, n: 0, vel: 0, heard: false, group: { t0: h.t, t1: h.t, label: pendingProposal } };
@@ -86,7 +86,7 @@
         flash('lPhr', 220);
         break;
       case 'hit':
-        M.human.push({ t: e.t, amp: e.amp, plank: e.plank ?? altPlank(e.n), bar: e.bar });
+        M.human.push({ t: e.t, amp: e.amp, lvl: eng.norm(e.amp), plank: e.plank, bar: e.bar });
         if (curGroup) curGroup.t1 = e.t;
         markOnset(e.t, false);
         $('sHits').textContent = e.n; flash('lHit', 90);
@@ -112,8 +112,6 @@
         break;
     }
   }
-  // until planks are recognised (step 3) the human's hits are drawn alternating between two planks
-  const altPlank = (n) => ((n || 1) - 1) % 2;
   function markOnset (time, own) {
     for (let i = M.onsets.length - 1; i >= 0 && i > M.onsets.length - 6; i--) if (Math.abs(M.onsets[i].t - time) < 0.002) { M.onsets[i].own = own; return; }
     M.onsets.push({ t: time, own });
@@ -487,7 +485,7 @@
   };
   const showPanel = () => { document.body.classList.toggle('nopanel', !S.panel); $('bPanel').textContent = t(S.panel ? 'Hide panel' : 'Show panel'); };
   $('bPanel').onclick = () => { S.panel = !S.panel; save(); showPanel(); };
-  bindCheck('scPlanks', 'scPlanks'); bindCheck('scAudio', 'scAudio'); bindCheck('scGroups', 'scGroups');
+  bindCheck('scAudio', 'scAudio'); bindCheck('scGroups', 'scGroups');
   bindSlider('scZoom', 'scZoom');
 
   // language
@@ -551,7 +549,7 @@
     drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels,
       waitText: S.listen ? t('waiting for the tempo…') : t('listening off') });
     drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups, env: M.env },
-      { zoom: S.scZoom, planks: S.scPlanks, groups: S.scGroups, audio: S.scAudio, floorDb: S.floorDb, numPlanks, labels });
+      { zoom: S.scZoom, groups: S.scGroups, audio: S.scAudio, floorDb: S.floorDb, numPlanks, labels });
     drawScope($('scope'), M.env, M.onsets, now, S.floorDb);
     if (++frames % 60 === 0) micStatus();
   }
