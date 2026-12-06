@@ -126,6 +126,11 @@ const { simulate, evs, median } = require('./sim.js');
   const late = hut.filter(x => x > 4.3 + 14 * P0).length;
   check('a wrong starting tempo is corrected', Math.abs(e.P - P0) < 0.05 && late === 0, 'P ' + e.P.toFixed(3) + ', hutsunes in the last 10 bars: ' + late);
 }
+{ // sample names in other formats; WAV preferred when a sample comes twice
+  const f = groupSampleNames(['plank000.mp3', 'plank000.wav', 'plank001.ogg', 'plank012.MP3', 'notes.txt', 'plank010.flac']);
+  check('samples: any audio format, WAV preferred over the same sample in MP3',
+    JSON.stringify(f) === JSON.stringify([[['plank000.wav', 'plank001.ogg'], ['plank010.flac', 'plank012.MP3']]]));
+}
 { // memory export / import
   const { eng } = simulate({ seconds: 60, seed: 10 });
   const data = JSON.parse(JSON.stringify(eng.exportMemory()));

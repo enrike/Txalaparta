@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const VERSION = '0.1.0';
-  const { Engine, SampleChooser, groupSampleNames, layoutOf, VirtualPlayer } = globalThis.Txala;
+  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer } = globalThis.Txala;
   const { drawCircle, drawScore } = globalThis.TxalaViews;
   const t = (s) => I18N.t(s);
   const $ = (id) => document.getElementById(id);
@@ -237,13 +237,13 @@
       Promise.all(list.map(async n => ctx.decodeAudioData(await getBytes(n))))))));
     chooser = new SampleChooser(layoutOf(files));
     numPlanks = chooser.numPlanks;
-    const count = names.filter(n => /plank\d\d\d\.wav$/i.test(n)).length;
+    const count = files.flat(2).length;
     $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + count + ' ' + t('sounds');
     if (eng) eng.set({ numPlanks });
   }
   // the default set starts downloading as soon as the page opens, before "Start audio"
   const prefetch = EMBED ? null : (async () => {
-    const base = '../sounds/0salazar4/';
+    const base = '../sounds/0salazar4-mp3/';   // MP3 copy of the set: a quarter of the download
     const names = await (await fetch(base + 'index.json')).json();
     let done = 0;
     const bytes = await Promise.all(names.map(async n => {
@@ -265,8 +265,8 @@
   }
   $('bFolder').onclick = () => $('fFolder').click();
   $('fFolder').onchange = async (ev) => {
-    const fl = [...ev.target.files].filter(f => /plank\d\d\d\.wav$/i.test(f.name));
-    if (!fl.length) { toast(t('No plankPZL.wav files in that folder')); return; }
+    const fl = [...ev.target.files].filter(f => isSampleName(f.name));
+    if (!fl.length) { toast(t('No plankPZL sound files (.wav, .mp3…) in that folder')); return; }
     const byName = Object.fromEntries(fl.map(f => [f.name, f]));
     setName = (fl[0].webkitRelativePath || '').split('/')[0] || 'folder';
     try { await decodeSet(Object.keys(byName), async n => byName[n].arrayBuffer()); toast(t('Sample set loaded')); }

@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 const dir = __dirname, web = path.join(dir, '..');
 const read = (p) => fs.readFileSync(path.join(dir, p));
-const sdir = path.join(web, 'sounds/0salazar4');
+const sdir = path.join(web, 'sounds/0salazar4-mp3');
 const sounds = {};
 for (const f of JSON.parse(fs.readFileSync(path.join(sdir, 'index.json'), 'utf8'))) sounds[f] = fs.readFileSync(path.join(sdir, f)).toString('base64');
 const embed = { worklet: read('../audio/detector-worklet.js').toString('base64'), sounds };
