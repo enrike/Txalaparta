@@ -68,6 +68,28 @@
     const span = w / pxs, t1 = m.now + span * 0.08, t0 = t1 - span;
     const X = (t) => (t - t0) * pxs;
     const lanes = [{ key: 'human', y0: 8, y1: h / 2 - 4, col: C.human }, { key: 'machine', y0: h / 2 + 4, y1: h - 16, col: C.machine }];
+    for (const L of lanes) { g.fillStyle = '#fafbfc'; g.fillRect(0, L.y0, w, L.y1 - L.y0); }
+    // what the microphone hears (it hears the machine too): peak level per pixel column,
+    // drawn around the middle line, behind everything else
+    if (o.audio && m.env && m.env.length) {
+      const mid = h / 2 - 2, half = (h - 16) / 2, col = new Float32Array(Math.ceil(w) + 1);
+      for (const [te, p] of m.env) {
+        if (te < t0 || te > m.now) continue;
+        const i = Math.floor(X(te)); if (p > col[i]) col[i] = p;
+      }
+      const lvl = (p) => Math.max(0, Math.min(1, (20 * Math.log10(p + 1e-9) + 55) / 55));
+      g.fillStyle = '#94a3b840';
+      g.beginPath(); g.moveTo(0, mid);
+      for (let i = 0; i < col.length; i++) g.lineTo(i, mid - lvl(col[i]) * half);
+      for (let i = col.length - 1; i >= 0; i--) g.lineTo(i, mid + lvl(col[i]) * half);
+      g.closePath(); g.fill();
+      if (o.floorDb !== undefined) {   // the detector's minimum level
+        const y = lvl(Math.pow(10, o.floorDb / 20)) * half;
+        g.strokeStyle = '#94a3b8aa'; g.setLineDash([3, 4]); g.lineWidth = 1;
+        g.beginPath(); g.moveTo(0, Math.round(mid - y) + 0.5); g.lineTo(w, Math.round(mid - y) + 0.5);
+        g.moveTo(0, Math.round(mid + y) + 0.5); g.lineTo(w, Math.round(mid + y) + 0.5); g.stroke(); g.setLineDash([]);
+      }
+    }
     // bar lines from the phrase starts
     g.strokeStyle = C.grid; g.lineWidth = 1; g.fillStyle = C.faint; g.font = '10px ui-monospace,monospace'; g.textAlign = 'left';
     for (const p of m.phrases) {
@@ -81,7 +103,6 @@
     for (let s = Math.ceil(t0); s < t1; s++) g.fillRect(Math.round(X(s)), h - 12, 1, 4);
     const np = Math.max(1, o.numPlanks);
     for (const L of lanes) {
-      g.fillStyle = '#fafbfc'; g.fillRect(0, L.y0, w, L.y1 - L.y0);
       const yOf = (e) => o.planks ? L.y0 + (L.y1 - L.y0) * ((Math.min(e.plank ?? 0, np - 1) + 0.5) / np) : (L.y0 + L.y1) / 2;
       // phrase boxes
       if (o.groups) {

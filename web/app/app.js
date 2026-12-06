@@ -23,7 +23,7 @@
     mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,
     delta: 0.03, floorDb: -50, roundTrip: 0.12, selfFilter: true, autoLatency: true,
     vBpm: 70, vStyle: 'varied', vFollow: 0.6, vDirect: false, device: '', vol: 1,
-    scPlanks: true, scGroups: true, scZoom: 6, panel: true, listen: true, answer: true,
+    scPlanks: true, scGroups: true, scAudio: true, scZoom: 6, panel: true, listen: true, answer: true,
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
 
@@ -41,7 +41,7 @@
     for (const k of ['human', 'machine', 'phrases', 'onsets']) while (M[k].length && M[k][0].t < old) M[k].shift();
     while (M.hutsunes.length && M.hutsunes[0] < old) M.hutsunes.shift();
     for (const k of ['human', 'machine']) while (M.groups[k].length && M.groups[k][0].t1 < old) M.groups[k].shift();
-    const cut = now - 5; while (M.env.length && M.env[0][0] < cut) M.env.shift();
+    const cut = now - 40; while (M.env.length && M.env[0][0] < cut) M.env.shift();
   }
 
   // ---------------------------------------------------------------- engine
@@ -487,7 +487,7 @@
   };
   const showPanel = () => { document.body.classList.toggle('nopanel', !S.panel); $('bPanel').textContent = t(S.panel ? 'Hide panel' : 'Show panel'); };
   $('bPanel').onclick = () => { S.panel = !S.panel; save(); showPanel(); };
-  bindCheck('scPlanks', 'scPlanks'); bindCheck('scGroups', 'scGroups');
+  bindCheck('scPlanks', 'scPlanks'); bindCheck('scAudio', 'scAudio'); bindCheck('scGroups', 'scGroups');
   bindSlider('scZoom', 'scZoom');
 
   // language
@@ -550,8 +550,8 @@
     const labels = { human: t('human'), machine: t('machine') };
     drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels,
       waitText: S.listen ? t('waiting for the tempo…') : t('listening off') });
-    drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups },
-      { zoom: S.scZoom, planks: S.scPlanks, groups: S.scGroups, numPlanks, labels });
+    drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups, env: M.env },
+      { zoom: S.scZoom, planks: S.scPlanks, groups: S.scGroups, audio: S.scAudio, floorDb: S.floorDb, numPlanks, labels });
     drawScope($('scope'), M.env, M.onsets, now, S.floorDb);
     if (++frames % 60 === 0) micStatus();
   }
