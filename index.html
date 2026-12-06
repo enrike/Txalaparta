@@ -144,7 +144,14 @@ $('start').onclick = async () => {
     $('start').textContent = 'Audio activo'; $('start').disabled = true; $('rec').disabled = false;
     requestAnimationFrame(draw);
   } catch (e) {
-    info([['Error', String(e && e.message || e), 'warn']]);
+    const proto = location.protocol, secure = window.isSecureContext;
+    let hint = 'Revisa el permiso del micrófono del sitio y el de Chrome en los ajustes del sistema.';
+    if (!secure || proto === 'content:' || (proto === 'file:' && /Android|iPhone|iPad/.test(navigator.userAgent)))
+      hint = 'En el móvil no se puede usar el micro abriendo el archivo descargado: ábrelo desde https://enrike.github.io/Txalaparta/';
+    info([['Error', ((e && e.name) ? e.name + ': ' : '') + String(e && e.message || e), 'warn'],
+      ['Dirección', proto + ' · contexto seguro: ' + (secure ? 'sí' : 'NO'), secure ? '' : 'warn'],
+      ['Micrófono disponible', navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? 'sí' : 'NO', ''],
+      ['Qué hacer', hint, 'warn']]);
   }
 };
 
