@@ -141,14 +141,14 @@ alternation of phrases.
 
 ### 3.4 App structure (one window instead of many)
 
-- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, Help,
+- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help,
   Hide panel.
 - Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
   doing), the circle, and the score (always visible; zoom, planks on/off, groups on/off, MIDI
   export).
 - Side panel (cards): ANSWER (mode, initiative, timing, latency, hutsune), MEMORY (learn, clear,
   export/import), PLANKS (sample set; record/calibrate), INPUT (device, detection settings,
-  detector view), SETTINGS (sessions, language).
+  detector view), SETTINGS (sessions).
 - **Sessions** (JSON, as in the ixi guide) replace the four preset types of the old version
   (listen, chroma, matrix, sample set); the memory is saved in the session and can also be
   exported/imported on its own.

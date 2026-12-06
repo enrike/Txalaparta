@@ -14,18 +14,19 @@ html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
 button,select,input{font:inherit}
 /* top bar */
-#top{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap;background:var(--bg)}
+#top{position:relative;z-index:26;display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap;background:var(--bg)}
 #top .name{font-weight:700;font-size:16.5px}#top .ver{color:var(--muted);font-size:13px}
 #top a.site{color:var(--muted);font-size:12px;text-decoration:none}#top img{height:22px;display:block}
 #top .sp{flex:1}
-.btn{min-height:30px;padding:3px 12px;border:1px solid var(--border);border-radius:5px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn{min-height:30px;padding:3px 10px;border:1px solid var(--border);border-radius:5px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
 .btn:hover{background:var(--s50)}.btn.dark{background:var(--dark);border-color:var(--dark);color:#fff}
 .btn.on{background:var(--green);border-color:var(--green);color:#fff}.btn.rec.on{background:var(--red);border-color:var(--red)}
 .btn.danger{color:var(--rose);background:#fff1f2;border-color:#fecdd3}.btn.armed{background:var(--rose);border-color:var(--rose);color:#fff}
+.lang{min-height:30px;padding:3px 6px;border:1px solid var(--border);border-radius:5px;background:#fff;color:var(--ink);cursor:pointer}
 .btn.small{min-height:24px;padding:1px 8px;font-size:12px}
 .btn:disabled{opacity:.4;cursor:default}
 .master{display:flex;align-items:center;gap:6px;border:1px solid var(--lb);border-radius:6px;padding:3px 8px}
-.meter{width:70px;height:8px;background:var(--lb);border-radius:2px;overflow:hidden;position:relative}.meter i{position:absolute;inset:0 auto 0 0;background:var(--green)}
+.meter{width:44px;height:8px;background:var(--lb);border-radius:2px;overflow:hidden;position:relative}.meter i{position:absolute;inset:0 auto 0 0;background:var(--green)}
 .mlab{font-size:11px;color:var(--muted)}
 input[type=range]{accent-color:var(--dark)}
 /* layout */
@@ -88,9 +89,10 @@ body.nopanel #side{display:none}
   <div class="master">
     <span class="mlab">IN</span><div class="meter"><i id="mIn"></i></div>
     <span class="mlab">OUT</span><div class="meter"><i id="mOut"></i></div>
-    <span class="mlab" data-t="Vol"></span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="1" style="width:70px">
+    <span class="mlab" data-t="Vol"></span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="1" style="width:60px">
   </div>
   <button class="btn rec" id="bRec" data-t="Rec WAV"></button>
+  <select id="pLang" class="lang" data-tt="Language"></select>
   <button class="btn" id="bHelp" data-t="Help"></button>
   <button class="btn" id="bPanel" data-t="Hide panel"></button>
 </div>
@@ -155,9 +157,6 @@ body.nopanel #side{display:none}
     <div class="card"><h3 data-t="PLANKS"></h3>
       <div class="row"><span id="setInfo" class="mono"></span></div>
       <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
-    </div>
-    <div class="card"><h3 data-t="SETTINGS"></h3>
-      <div class="row"><label data-t="Language"></label><select id="pLang"></select></div>
     </div>
   </div>
 </div>
