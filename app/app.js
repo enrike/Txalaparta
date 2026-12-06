@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const VERSION = '0.1.0';
-  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer } = globalThis.Txala;
+  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer, PlankClassifier, chooseLevels } = globalThis.Txala;
   const { drawCircle, drawScore } = globalThis.TxalaViews;
   const t = (s) => I18N.t(s);
   const $ = (id) => document.getElementById(id);
@@ -165,7 +165,8 @@
     sendDetParams();
     makeEngine();
     // the sounds may still be downloading: listening starts now, the machine plays once they are in
-    loadDefaultSet().catch(e => toast(t('Could not load the sounds') + ': ' + (e.message || e), 6000));
+    loadDefaultSet().then(async () => { const own = await IDB.get('ownSet'); if (own) useOwnSet(own, false); })
+      .catch(e => toast(t('Could not load the sounds') + ': ' + (e.message || e), 6000));
     if (!directMode()) await openMic(S.device).catch(micError);
     await ctx.resume();
     setInterval(tick, 10);
@@ -233,14 +234,36 @@
     const files = groupSampleNames(names);
     if (!files.length) throw new Error('empty');
     // all files at once: one after the other was slow on phones
-    buffers = await Promise.all(files.map(zones => Promise.all(zones.map(list =>
+    const bufs = await Promise.all(files.map(zones => Promise.all(zones.map(list =>
       Promise.all(list.map(async n => ctx.decodeAudioData(await getBytes(n))))))));
-    chooser = new SampleChooser(layoutOf(files));
-    numPlanks = chooser.numPlanks;
-    const count = files.flat(2).length;
-    $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + count + ' ' + t('sounds');
-    if (eng) eng.set({ numPlanks });
+    return bufs;
   }
+  // makes a set the one the machine plays; clf (or null) recognises the human's planks
+  function useSet (name, bufs, clf) {
+    setName = name; buffers = bufs; classifier = clf && clf.ready ? clf : null;
+    chooser = new SampleChooser(buffers.map(zones => zones.map(l => l.length)));
+    numPlanks = chooser.numPlanks;
+    showSet();
+    if (eng) eng.set({ numPlanks: Math.max(numPlanks, classifier ? classifier.planks.length : 0) });
+  }
+  function showSet () {
+    if (!chooser) return;
+    $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + buffers.flat(2).length + ' ' + t('sounds');
+    $('recInfo').textContent = classifier ? t('Plank recognition') + ': ' + classifier.planks.length + ' ' + t('planks') : t('Plank recognition') + ': ' + t('off');
+    $('recInfo').className = classifier ? 'ok' : 'muted';
+    $('bDefault').style.display = setName === '0salazar4' ? 'none' : '';
+  }
+  // examples for recognising planks taken from the samples themselves (a folder without
+  // planks.json): each sample is one hit, cut at its attack
+  function classifierFromBuffers (bufs) {
+    const clf = new PlankClassifier();
+    bufs.forEach((zones, p) => zones.forEach(list => list.forEach(b => {
+      const d = b.getChannelData(0), a = Math.round(attackOf(b) * b.sampleRate), hf = new HitFeatures(b.sampleRate);
+      clf.add(p, hf.compute(i => d[a + i] || 0, Math.min(hf.N, Math.round(0.04 * b.sampleRate))));
+    })));
+    return clf;
+  }
+  let classifier = null;
   // the default set starts downloading as soon as the page opens, before "Start audio"
   const prefetch = EMBED ? null : (async () => {
     const base = '../sounds/0salazar4-mp3/';   // MP3 copy of the set: a quarter of the download
@@ -259,19 +282,31 @@
   async function loadDefaultSet () {
     setName = '0salazar4';
     const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
-    if (EMBED) return decodeSet(Object.keys(EMBED.sounds), async n => b64(EMBED.sounds[n]));
-    const bytes = await prefetch;
-    return decodeSet(Object.keys(bytes), async n => bytes[n]);
+    let bufs;
+    if (EMBED) bufs = await decodeSet(Object.keys(EMBED.sounds), async n => b64(EMBED.sounds[n]));
+    else { const bytes = await prefetch; bufs = await decodeSet(Object.keys(bytes), async n => bytes[n].slice(0)); }
+    defaultBufs = bufs;
+    // the default set does not come from this txalaparta: no plank recognition
+    useSet('0salazar4', bufs, null);
   }
+  let defaultBufs = null;
+  $('bDefault').onclick = () => { if (defaultBufs) { useSet('0salazar4', defaultBufs, null); IDB.set('ownSet', null); toast(t('Sample set loaded')); } };
   $('bFolder').onclick = () => $('fFolder').click();
   $('fFolder').onchange = async (ev) => {
     const fl = [...ev.target.files].filter(f => isSampleName(f.name));
     if (!fl.length) { toast(t('No plankPZL sound files (.wav, .mp3…) in that folder')); return; }
     const byName = Object.fromEntries(fl.map(f => [f.name, f]));
-    setName = (fl[0].webkitRelativePath || '').split('/')[0] || 'folder';
-    try { await decodeSet(Object.keys(byName), async n => byName[n].arrayBuffer()); toast(t('Sample set loaded')); }
-    catch (e) { toast(String(e.message || e)); }
+    const name = (fl[0].webkitRelativePath || '').split('/')[0] || 'folder';
+    const pj = [...ev.target.files].find(f => f.name === 'planks.json');
     ev.target.value = '';
+    try {
+      const bufs = await decodeSet(Object.keys(byName), async n => byName[n].arrayBuffer());
+      let clf = null;
+      if (pj) { try { clf = new PlankClassifier(); clf.load(JSON.parse(await pj.text())); } catch (e) { clf = null; } }
+      useSet(name, bufs, clf && clf.ready ? clf : classifierFromBuffers(bufs));
+      IDB.set('ownSet', null);
+      toast(t('Sample set loaded'));
+    } catch (e) { toast(String(e.message || e)); }
   };
 
   // ---------------------------------------------------------------- detector input
@@ -280,12 +315,52 @@
     const m = ev.data;
     if (m.type === 'env') {
       for (let i = 0; i < m.peaks.length; i++) M.env.push([m.t + i * m.dt, m.peaks[i]]);
+      if (calHook) calHook(m);
     } else if (m.type === 'onset') {
+      if (calHook) { calHook(m); return; }
       if (measuring) { measuring.onset(m.t); return; }
       if (!S.listen || !eng) return;
-      eng.hit({ t: m.t, amp: m.amp, plank: undefined });
-    }
+      const r = classifier ? classifier.classify(m.feat) : null;
+      eng.hit({ t: m.t, amp: m.amp, plank: r ? r.plank : undefined });
+    } else if (calHook) calHook(m);
   }
+  let calHook = null;   // the calibration takes the detector's messages while it records
+
+  // ---------------------------------------------------------------- own set (calibration)
+  // set = {name, sr, planks: [{plank, hits: [{pcm, amp, feat}]}]}
+  function useOwnSet (set, keep = true) {
+    const bufs = [], clf = new PlankClassifier();
+    for (const pl of set.planks) {
+      if (!pl.hits.length) continue;
+      bufs[pl.plank] = [chooseLevels(pl.hits, 6).map(h => {
+        const b = ctx.createBuffer(1, h.pcm.length, set.sr); b.copyToChannel(h.pcm, 0); return b;
+      })];
+      for (const h of pl.hits) if (h.feat) clf.add(pl.plank, h.feat);
+    }
+    for (let p = 0; p < bufs.length; p++) bufs[p] = bufs[p] || [];
+    useSet(set.name, bufs, clf);
+    if (keep) IDB.set('ownSet', set);
+  }
+  // a tiny IndexedDB key/value store (the recorded set is too big for localStorage)
+  const IDB = {
+    db: null,
+    open () {
+      if (this.db) return this.db;
+      return (this.db = new Promise((ok, ko) => {
+        const r = indexedDB.open('txalaparta', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+      }));
+    },
+    async get (k) { try { const db = await this.open(); return await new Promise((ok, ko) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); } catch (e) { return null; } },
+    async set (k, v) { try { const db = await this.open(); await new Promise((ok, ko) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = ok; tx.onerror = () => ko(tx.error); }); } catch (e) {} },
+  };
+  if (globalThis.TxalaCalib) TxalaCalib.init({
+    get ctx () { return ctx; }, get det () { return det; }, t, toast,
+    hook (fn) { calHook = fn; }, useOwnSet,
+    getOwnSet: () => IDB.get('ownSet'),
+    get started () { return !!ctx; },
+  });
 
   // ---------------------------------------------------------------- clock
   function tick () {
@@ -498,7 +573,7 @@
     $('bVP').textContent = t(vp ? 'Stop' : 'Play');
     $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
     showMem(); renderHelp();
-    if (chooser) $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + buffers.flat(2).length + ' ' + t('sounds');
+    showSet(); if (globalThis.TxalaCalib) TxalaCalib.relabel();
   }
 
   // ---------------------------------------------------------------- help
@@ -514,7 +589,7 @@
 <h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
 <h2>INPUT</h2><p>The line under the microphone says whether it is really delivering sound. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
 <h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
-<h2 id="hPlanks">PLANKS: your own sounds</h2><p>The machine plays recorded hits. To use your own txalaparta, put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
+<h2 id="hPlanks">PLANKS: your own sounds</h2><p><b>Record my txalaparta…</b> is the easy way: hit each plank about ten times, soft to loud, and the app cuts the hits, uses them as the machine's sounds and learns to recognise which plank you hit (your hits then show one shade per plank in the score, and the machine answers with the planks you use). <b>Test recognition</b> shows which plank it hears. The set is kept in this browser; <b>Download (.zip)</b> saves it as a folder of WAV files.</p><p>You can also prepare the sounds yourself: put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
 <p>Record in a quiet room, mono, with your own sticks: several hits per spot, soft to loud, letting each one ring out. Cut each hit from just before the attack until it dies out, add a short fade-out, and normalise every file (the app sets the volume). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Full guide</a>.</p>
 <h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
     es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
@@ -528,7 +603,7 @@
 <h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
 <h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
 <h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
-<h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p>La máquina toca golpes grabados. Para usar tu propia txalaparta, pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
+<h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p><b>Grabar mi txalaparta…</b> es lo más fácil: golpea cada tabla unas diez veces, de suave a fuerte, y la app corta los golpes, los usa como sonidos de la máquina y aprende a reconocer qué tabla tocas (en la partitura tus golpes salen con un tono por tabla y la máquina responde con las tablas que usas). <b>Probar reconocimiento</b> muestra qué tabla oye. El juego se guarda en este navegador; <b>Descargar (.zip)</b> lo guarda como una carpeta de WAV.</p><p>También puedes preparar los sonidos tú: pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
 <p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.es.md" target="_blank" rel="noopener">Guía completa</a>.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
   };
@@ -573,5 +648,7 @@
         (window.isSecureContext ? '' : ' — the page must be opened over https or localhost');
     }
   };
-  globalThis.TxalaApp = { get eng () { return eng; }, get ctx () { return ctx; }, M, S };   // for tests and the console
+  globalThis.TxalaApp = { get eng () { return eng; }, get ctx () { return ctx; }, M, S,   // for tests and the console
+    get classifier () { return classifier; }, get setName () { return setName; },
+    test: { playIn: (plank, vel, when) => playSample(plank, vel, when, inputBus), closeMic } };
 })();

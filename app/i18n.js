@@ -34,6 +34,13 @@
     'Sample set loaded': 'Juego de sonidos cargado', 'No plankPZL sound files (.wav, .mp3…) in that folder': 'No hay archivos de sonido plankPZL (.wav, .mp3…) en esa carpeta',
     'Recording saved': 'Grabación guardada', 'Start audio': 'Activar audio',
     'Silence: tempo reset': 'Silencio: tempo reiniciado',
+    'Record my txalaparta…': 'Grabar mi txalaparta…', 'Record my txalaparta': 'Grabar mi txalaparta', 'Default sounds': 'Sonidos por defecto',
+    'Plank recognition': 'Reconocimiento de tablas', 'off': 'apagado', 'Plank': 'Tabla', 'Record': 'Grabar', 'Again': 'Repetir',
+    'not recorded': 'sin grabar', 'Test recognition': 'Probar reconocimiento', 'Hit any plank': 'Golpea cualquier tabla',
+    'Use these sounds': 'Usar estos sonidos', 'Download (.zip)': 'Descargar (.zip)', 'Close': 'Cerrar', 'my txalaparta': 'mi txalaparta',
+    'Start audio first': 'Primero activa el audio', 'Record at least two planks first': 'Primero graba al menos dos tablas',
+    'Record at least one plank first': 'Primero graba al menos una tabla', 'Only %n hits: record this plank again': 'Solo %n golpes: graba otra vez esta tabla',
+    'calib-intro': 'Para cada tabla: pulsa Grabar y golpéala unas 8–12 veces, de muy suave a muy fuerte, dejando que cada golpe suene hasta apagarse. Golpea donde sueles tocar. Se para sola a los 12 golpes. En silencio, sin que suene nada más. Con esos golpes la máquina tocará con tu txalaparta y reconocerá qué tabla tocas.',
     'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
@@ -42,6 +49,8 @@
   let lang = 'en';
   try { lang = localStorage.getItem('txala-lang') || (navigator.language || 'en').slice(0, 2); } catch (e) {}
   if (!tables[lang]) lang = 'en';
+  const EN = { 'calib-intro': 'For each plank: press Record and hit it about 8–12 times, from very soft to very loud, letting each hit ring out. Hit where you usually play. It stops by itself after 12 hits. Keep everything else quiet. With these hits the machine will play with your txalaparta and recognise which plank you hit.' };
+  tables.en = EN;
   const t = (s) => (tables[lang] && tables[lang][s]) || s;
   function apply (root = document) {
     root.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });

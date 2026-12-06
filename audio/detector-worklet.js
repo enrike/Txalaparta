@@ -2,6 +2,70 @@
 // Txalaparta — hit (onset) detector running in an AudioWorklet.
 // The Detector class has no Web Audio dependency so it can be tested offline in Node.
 
+// in-place radix-2 FFT of re/im (length a power of two)
+function fftInPlace (re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let size = 2; size <= n; size <<= 1) {
+    const half = size >> 1, step = -2 * Math.PI / size;
+    for (let k = 0; k < half; k++) {
+      const wr = Math.cos(step * k), wi = Math.sin(step * k);
+      for (let i = k; i < n; i += size) {
+        const j = i + half;
+        const tr = re[j] * wr - im[j] * wi, ti = re[j] * wi + im[j] * wr;
+        re[j] = re[i] - tr; im[j] = im[i] - ti;
+        re[i] += tr; im[i] += ti;
+      }
+    }
+  }
+}
+
+// The "fingerprint" of a hit, used to tell the planks apart: log energy in log-spaced bands
+// over the first ~40 ms after the attack, minus its mean (so it does not depend on loudness).
+class HitFeatures {
+  constructor (sampleRate, opts = {}) {
+    this.sr = sampleRate;
+    this.N = opts.N || 2048;
+    this.bands = opts.bands || 36;
+    this.lo = opts.lo || 120; this.hi = opts.hi || 8000;
+    this.re = new Float32Array(this.N); this.im = new Float32Array(this.N);
+    // band edges in FFT bins
+    this.edges = [];
+    for (let b = 0; b <= this.bands; b++) {
+      const f = this.lo * Math.pow(this.hi / this.lo, b / this.bands);
+      this.edges.push(Math.max(1, Math.round(f * this.N / this.sr)));
+    }
+  }
+
+  // x(i) gives sample i of the hit (0 = attack); len = samples to analyse (≤ N)
+  compute (x, len) {
+    const N = this.N, re = this.re, im = this.im;
+    for (let i = 0; i < N; i++) {
+      // short fade-in so a cut at the attack does not add a click; Hann-like fade-out
+      const w = i < len ? Math.min(1, i / 16) * (0.5 + 0.5 * Math.cos(Math.PI * i / len)) : 0;
+      re[i] = i < len ? x(i) * w : 0; im[i] = 0;
+    }
+    fftInPlace(re, im);
+    const out = new Array(this.bands);
+    let mean = 0;
+    for (let b = 0; b < this.bands; b++) {
+      let e = 1e-12;
+      const k1 = Math.max(this.edges[b + 1], this.edges[b] + 1);
+      for (let k = this.edges[b]; k < k1; k++) e += re[k] * re[k] + im[k] * im[k];
+      out[b] = 10 * Math.log10(e / (k1 - this.edges[b]));
+      mean += out[b];
+    }
+    mean /= this.bands;
+    for (let b = 0; b < this.bands; b++) out[b] = +(out[b] - mean).toFixed(2);
+    return out;
+  }
+}
+
 class Detector {
   constructor (sampleRate) {
     this.sr = sampleRate;
@@ -20,6 +84,7 @@ class Detector {
     this.lastOnset = -1e9;
     this.pending = [];        // onsets waiting for their amplitude window
     this.params = { delta: 0.03, floorDb: -50, minGap: 0.05, ampWin: 0.04 };
+    this.feat = new HitFeatures(sampleRate);
     this.kLo = Math.max(1, Math.round(80 * this.N / this.sr));   // ignore < 80 Hz
     this.kHi = Math.min(this.N / 2 - 1, Math.round(12000 * this.N / this.sr));
     // bit reversal table
@@ -67,7 +132,9 @@ class Detector {
       const p = this.pending.shift();
       let a = 0;
       for (let s = p.frame; s < p.ampEnd; s++) a = Math.max(a, Math.abs(this.at(s)));
-      out.push({ type: 'onset', t: p.frame / this.sr, frame: p.frame, amp: a, strength: p.strength });
+      const len = Math.min(this.feat.N, p.ampEnd - p.frame);
+      const feat = this.feat.compute(i => this.at(p.frame + i), len);
+      out.push({ type: 'onset', t: p.frame / this.sr, frame: p.frame, amp: a, strength: p.strength, feat });
     }
 
     if (end < this.N) return out;
@@ -161,13 +228,16 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       };
     }
 
+    // sends the recorded chunk with the absolute frame of its first sample (same clock as
+    // the onsets' frames), so hits can be cut out of it
     flushRec () {
       if (!this.recLen) return;
       const buf = new Float32Array(this.recLen);
       let o = 0;
       for (const b of this.recBuf) { buf.set(b, o); o += b.length; }
       this.recBuf = []; this.recLen = 0;
-      this.port.postMessage({ type: 'recdata', data: buf }, [buf.buffer]);
+      this.port.postMessage({ type: 'recdata', data: buf, start: this.recStart }, [buf.buffer]);
+      this.recStart = null;
     }
 
     process (inputs) {
@@ -192,6 +262,7 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
       }
 
       if (this.recording) {
+        if (this.recStart === null || this.recStart === undefined) this.recStart = currentFrame;
         this.recBuf.push(block.slice()); this.recLen += block.length;
         if (this.recLen >= sampleRate) this.flushRec();
       }
@@ -231,4 +302,4 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
   registerProcessor('txala-recorder', RecorderProcessor);
 }
 
-if (typeof module !== 'undefined') module.exports = { Detector };
+if (typeof module !== 'undefined') module.exports = { Detector, HitFeatures, fftInPlace };
