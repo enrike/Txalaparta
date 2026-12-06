@@ -52,11 +52,6 @@
     g.strokeStyle = C.ink; g.lineWidth = 2;
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 26 * k), cy + Math.sin(a) * (R - 26 * k)); g.stroke();
     g.fillStyle = C.ink; g.beginPath(); g.arc(cx, cy, 3, 0, 2 * Math.PI); g.fill();
-    // labels
-    if (R < 90) return;
-    g.font = '11px system-ui'; g.textAlign = 'center'; g.fillStyle = C.human;
-    g.fillText(m.labels.human, cx, cy - R - 6 < 10 ? 10 : cy - R - 6);
-    g.fillStyle = C.machine; g.fillText(m.labels.machine, cx, Math.min(h - 3, cy + R + 14));
   }
 
   // ---------------------------------------------------------------- score
