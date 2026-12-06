@@ -131,7 +131,7 @@ $('start').onclick = async () => {
       ctx = new AudioContext({ latencyHint: 'interactive' });
       // a single-file build (build-single.js) embeds the worklet and the samples, so it also works from file://
       const E = window.TXALA_EMBED;
-      await ctx.audioWorklet.addModule(E ? 'data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(E.worklet))) : 'detector-worklet.js');
+      await ctx.audioWorklet.addModule(E ? 'data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(E.worklet))) : '../audio/detector-worklet.js');
       det = new AudioWorkletNode(ctx, 'txala-detector', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
       const sink = ctx.createGain(); sink.gain.value = 0; det.connect(sink).connect(ctx.destination);
       master = ctx.createGain(); master.connect(ctx.destination);

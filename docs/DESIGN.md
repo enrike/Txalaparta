@@ -1,6 +1,6 @@
 # Interactive Txalaparta — new version: analysis and design
 
-Status: design agreed; step 1 (engine with tests) done, in `web/engine/` (December 2026). Decisions are logged in
+Status: design agreed; step 1 (engine with tests) and step 2 (playable web app, `web/app/`) done (December 2026). Decisions are logged in
 [`DECISIONS.md`](DECISIONS.md). Comments and collaboration are welcome.
 
 ## 1. What this is
@@ -169,7 +169,22 @@ player's way of answering, a following player accepts about 70 % of the proposal
 stubborn one about 10 %, and roles swap as described (txakun with an improvising player,
 errena with a steady one).
 
-### 3.6 Plan
+### 3.6 Web app (step 2)
+
+`web/app/` is the playable app with the layout of 3.4 (sessions, Basque, MIDI and score export
+come in step 4). The detector stamps hits with the AudioContext clock, which is the engine's
+detected timeline; samples are started so that their attack, not their first sample, falls at
+the planned time. The engine is ticked 60 ms behind the clock, the time the detector needs to
+report a hit. The recorder writes a 24-bit stereo WAV with the microphone on the left and the
+machine on the right, so takes can later be turned into event logs for both players. The
+memory is kept in the browser (localStorage) and can be exported and imported.
+
+Trying it against the virtual player showed that a wrong starting tempo could keep itself
+alive through false hutsunes (each one moves the prediction a whole bar). The tempo follower
+now also re-takes the period when three real intervals in a row agree with each other but not
+with it (D24).
+
+### 3.7 Plan
 
 1. Engine without UI, with tests against the virtual player.
 2. Playable web app (top bar, circle, score, panel) with the `0salazar4` set and the virtual

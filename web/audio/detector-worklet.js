@@ -199,6 +199,36 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
     }
   }
   registerProcessor('txala-detector', DetectorProcessor);
+
+  // records its (stereo) input while on; sends chunks of interleaved-free channel data
+  class RecorderProcessor extends AudioWorkletProcessor {
+    constructor () {
+      super();
+      this.on = false; this.l = []; this.r = []; this.len = 0;
+      this.port.onmessage = (e) => {
+        if (e.data.type !== 'rec') return;
+        this.on = e.data.on;
+        if (!this.on) { this.flush(); this.port.postMessage({ type: 'recdone' }); }
+      };
+    }
+    flush () {
+      if (!this.len) return;
+      const L = new Float32Array(this.len), R = new Float32Array(this.len);
+      let o = 0;
+      for (let i = 0; i < this.l.length; i++) { L.set(this.l[i], o); R.set(this.r[i], o); o += this.l[i].length; }
+      this.l = []; this.r = []; this.len = 0;
+      this.port.postMessage({ type: 'recdata', l: L, r: R }, [L.buffer, R.buffer]);
+    }
+    process (inputs) {
+      if (!this.on) return true;
+      const inp = inputs[0];
+      const a = inp && inp[0] ? inp[0] : new Float32Array(128), b = inp && inp[1] ? inp[1] : a;
+      this.l.push(a.slice()); this.r.push(b.slice()); this.len += a.length;
+      if (this.len >= sampleRate) this.flush();
+      return true;
+    }
+  }
+  registerProcessor('txala-recorder', RecorderProcessor);
 }
 
 if (typeof module !== 'undefined') module.exports = { Detector };

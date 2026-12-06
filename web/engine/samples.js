@@ -3,6 +3,7 @@
 // A sample set is indexed [plank][zone][level]: files plankPZL.wav (plank, zone along the
 // plank, level from soft to loud). Fixes of the old version: zones with gaps are handled
 // (old bug #3) and a plank without samples falls back to the nearest one (old bug #4).
+{ // block scope: in the browser these files share one global scope
 
 // chance of each zone being used, by number of available zones (as in the old version)
 const ZONE_WEIGHTS = [[1], [0.5, 0.5], [0.2, 0.65, 0.15], [0.15, 0.35, 0.35, 0.15], [0.15, 0.15, 0.3, 0.3, 0.1]];
@@ -64,3 +65,4 @@ const layoutOf = (files) => files.map(zones => zones.map(list => list.length));
 
 if (typeof module !== 'undefined') module.exports = { SampleChooser, groupSampleNames, layoutOf };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { SampleChooser, groupSampleNames, layoutOf });
+}

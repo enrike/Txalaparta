@@ -115,6 +115,17 @@ const { simulate, evs, median } = require('./sim.js');
   e.tick(t + 5);
   check('long silence resets tempo, keeps memory', e.P === null && e.vom.counts.size >= learnt && learnt > 0);
 }
+{ // a wrong tempo learnt at the start (e.g. other sounds) is corrected, false hutsunes stop
+  const e = new Engine({ rng: seeded(3), params: { answer: false } });
+  const hits = [], P0 = 0.857, hut = [];
+  for (let i = 0; i < 6; i++) hits.push(1 + 0.5 * i);                     // beeps every 0.5 s
+  for (let i = 0; i < 24; i++) hits.push(4.3 + P0 * i, 4.42 + P0 * i);   // then 2-hit phrases
+  e.onEvent = (x) => { if (x.type === 'hutsune') hut.push(x.t); };
+  let k = 0;
+  for (let c = 0; c < 4.3 + 24 * P0; c += 0.005) { while (k < hits.length && hits[k] <= c) e.hit({ t: hits[k++], amp: 0.1 }); e.tick(c); }
+  const late = hut.filter(x => x > 4.3 + 14 * P0).length;
+  check('a wrong starting tempo is corrected', Math.abs(e.P - P0) < 0.05 && late === 0, 'P ' + e.P.toFixed(3) + ', hutsunes in the last 10 bars: ' + late);
+}
 { // memory export / import
   const { eng } = simulate({ seconds: 60, seed: 10 });
   const data = JSON.parse(JSON.stringify(eng.exportMemory()));

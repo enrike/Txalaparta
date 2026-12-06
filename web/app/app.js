@@ -1,0 +1,546 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Txalaparta — the web app: audio graph, engine wiring and UI.
+//
+// Clocks: the detector stamps hits with the AudioContext clock (the "detected timeline").
+// The engine plans hits to be heard at X and asks for them to be played at X − roundTrip;
+// here a sample is started so that its attack, not its first sample, falls at playAt.
+(function () {
+  'use strict';
+  const VERSION = '0.1.0';
+  const { Engine, SampleChooser, groupSampleNames, layoutOf, VirtualPlayer } = globalThis.Txala;
+  const { drawCircle, drawScore, drawScope } = globalThis.TxalaViews;
+  const t = (s) => I18N.t(s);
+  const $ = (id) => document.getElementById(id);
+  const EMBED = globalThis.TXALA_EMBED || null;   // single-file build: worklet and sounds inside the page
+  const DET_LAG = 0.06;      // s, how late the detector reports a hit (40 ms level window + FFT hop)
+
+  // ---------------------------------------------------------------- settings
+  const LS = {
+    get (k, d) { try { const v = localStorage.getItem('txala-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set (k, v) { try { localStorage.setItem('txala-' + k, JSON.stringify(v)); } catch (e) {} },
+  };
+  const S = Object.assign({
+    mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,
+    delta: 0.03, floorDb: -50, roundTrip: 0.12, selfFilter: true, autoLatency: true,
+    vBpm: 70, vStyle: 'varied', vFollow: 0.6, vDirect: false, device: '', vol: 1,
+    scPlanks: true, scGroups: true, scZoom: 6, panel: true, listen: true, answer: true,
+  }, LS.get('settings', {}));
+  const save = () => LS.set('settings', S);
+
+  // ---------------------------------------------------------------- toasts
+  function toast (msg, ms = 2600) {
+    const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+    $('toasts').appendChild(d); setTimeout(() => d.remove(), ms);
+  }
+
+  // ---------------------------------------------------------------- model for the views
+  const M = { human: [], machine: [], phrases: [], hutsunes: [], groups: { human: [], machine: [] },
+    env: [], onsets: [], P: null, barStart: null };
+  function trim (now) {
+    const old = now - 120;
+    for (const k of ['human', 'machine', 'phrases', 'onsets']) while (M[k].length && M[k][0].t < old) M[k].shift();
+    while (M.hutsunes.length && M.hutsunes[0] < old) M.hutsunes.shift();
+    for (const k of ['human', 'machine']) while (M.groups[k].length && M.groups[k][0].t1 < old) M.groups[k].shift();
+    const cut = now - 5; while (M.env.length && M.env[0][0] < cut) M.env.shift();
+  }
+
+  // ---------------------------------------------------------------- engine
+  let eng, chooser = null, buffers = [], numPlanks = 3, setName = '';
+  const machineBars = new Map();   // bar → {first playAt, n, vel sum, group}
+  let pendingProposal = null;
+
+  function engParams () {
+    return { mode: S.mode, initiative: S.initiative, timing: S.timing, hutsune: S.hutsune, learning: S.learning,
+      selfFilter: S.selfFilter && !directMode(), autoLatency: S.autoLatency && !directMode(), roundTrip: directMode() ? 0.002 : S.roundTrip,
+      answer: S.answer, numPlanks };
+  }
+  function makeEngine () {
+    eng = new Engine({ params: engParams(), onPlay, onEvent });
+    const mem = LS.get('memory', null);
+    if (mem) try { eng.importMemory(mem); } catch (e) {}
+  }
+
+  function onPlay (h) {
+    playSample(h.plank, h.vel, h.playAt, master);
+    const amp = Math.pow(10, (-36 + 30 * h.vel) / 20);
+    M.machine.push({ t: h.t, amp, plank: h.plank, bar: h.bar });
+    let mb = machineBars.get(h.bar);
+    if (!mb) {
+      mb = { first: h.playAt, n: 0, vel: 0, heard: false, group: { t0: h.t, t1: h.t, label: pendingProposal } };
+      pendingProposal = null;
+      machineBars.set(h.bar, mb); M.groups.machine.push(mb.group);
+      if (machineBars.size > 32) machineBars.delete(machineBars.keys().next().value);
+    }
+    mb.n++; mb.vel += h.vel; mb.group.t1 = Math.max(mb.group.t1, h.t);
+  }
+
+  let curGroup = null, lastHitN = null, memDirty = false;
+  function onEvent (e) {
+    switch (e.type) {
+      case 'phraseStart':
+        M.P = eng.P; M.barStart = e.t;
+        M.phrases.push({ t: e.t, bar: e.bar });
+        curGroup = { t0: e.t, t1: e.t }; M.groups.human.push(curGroup);
+        $('sBar').textContent = e.bar;
+        if (eng.P) $('sTempo').textContent = (60 / eng.P).toFixed(1);
+        flash('lPhr', 220);
+        break;
+      case 'hit':
+        M.human.push({ t: e.t, amp: e.amp, plank: e.plank ?? altPlank(e.n), bar: e.bar });
+        if (curGroup) curGroup.t1 = e.t;
+        markOnset(e.t, false);
+        $('sHits').textContent = e.n; flash('lHit', 90);
+        break;
+      case 'phraseEnd':
+        $('sHits').textContent = e.n; memDirty = true;
+        break;
+      case 'hutsune':
+        M.hutsunes.push(e.t); M.barStart = e.t; M.phrases.push({ t: e.t, bar: e.bar });
+        $('sBar').textContent = e.bar; $('sHits').textContent = '0';
+        flash('lHut', 400);
+        break;
+      case 'own': markOnset(e.t, true); break;
+      case 'latency':
+        S.roundTrip = e.roundTrip; $('pRT').value = e.roundTrip; showRT(); save();
+        break;
+      case 'answer': showMachine(e); break;
+      case 'proposal': showProposal(e); break;
+      case 'reset':
+        M.P = null; M.barStart = null; $('sTempo').textContent = '–'; $('sBar').textContent = '0';
+        $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
+        toast(t('Silence: tempo reset'));
+        break;
+    }
+  }
+  // until planks are recognised (step 3) the human's hits are drawn alternating between two planks
+  const altPlank = (n) => ((n || 1) - 1) % 2;
+  function markOnset (time, own) {
+    for (let i = M.onsets.length - 1; i >= 0 && i > M.onsets.length - 6; i--) if (Math.abs(M.onsets[i].t - time) < 0.002) { M.onsets[i].own = own; return; }
+    M.onsets.push({ t: time, own });
+  }
+  const flashTimers = {};
+  function flash (id, ms) {
+    const el = $(id); el.classList.add('lit');
+    clearTimeout(flashTimers[id]); flashTimers[id] = setTimeout(() => el.classList.remove('lit'), ms);
+  }
+
+  const MODE_TEXT = { follow: 'following', base: 'keeping the base', propose: 'proposing', imitation: 'imitating', markov1: 'memory', markov2: 'memory', markov4: 'memory' };
+  function propText (p) {
+    if (!p) return '';
+    if (p.kind === 'figure') return t('figure') + ' ' + p.target;
+    if (p.kind === 'tempo') return t('speed up');
+    if (p.kind === 'intensity') return p.target > 1 ? t('louder') : t('softer');
+    return p.kind;
+  }
+  function showMachine (e) {
+    const r = $('mRole'); r.textContent = e.role; r.className = 'role ' + e.role;
+    $('mWhat').textContent = t(MODE_TEXT[e.mode] || e.mode) + ' · ' + e.n + ' ' + t('hits') + (e.late ? ' · late' : '');
+  }
+  function showProposal (e) {
+    const p = $('mProp');
+    if (e.state === 'start') { p.textContent = t('Proposal') + ': ' + propText(e); pendingProposal = propText(e); }
+    else {
+      p.textContent = t('Proposal') + ' ' + propText(e) + ': ' + t(e.state);
+      toast(t('Proposal') + ' ' + propText(e) + ': ' + t(e.state));
+      const g = M.groups.machine[M.groups.machine.length - 1];
+      if (g) g.label = (g.label ? g.label + ' ' : '') + (e.state === 'accepted' ? '✓' : '✗');
+    }
+  }
+
+  // ---------------------------------------------------------------- audio graph
+  let ctx, det, rec, inputBus, master, micSrc, micStream, anIn, anOut, vpBus;
+  async function startAudio () {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    const url = EMBED ? 'data:text/javascript;base64,' + EMBED.worklet : '../audio/detector-worklet.js';
+    await ctx.audioWorklet.addModule(url);
+    det = new AudioWorkletNode(ctx, 'txala-detector', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    det.port.onmessage = onDet;
+    inputBus = ctx.createGain(); inputBus.connect(det);
+    master = ctx.createGain(); master.gain.value = S.vol; master.connect(ctx.destination);
+    vpBus = ctx.createGain(); vpBus.connect(ctx.destination);   // the virtual player is not affected by Vol
+    anIn = ctx.createAnalyser(); anIn.fftSize = 1024; inputBus.connect(anIn);
+    anOut = ctx.createAnalyser(); anOut.fftSize = 1024; master.connect(anOut);
+    // recorder: left = what the microphone hears, right = what the machine plays
+    rec = new AudioWorkletNode(ctx, 'txala-recorder', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
+    const merge = ctx.createChannelMerger(2); merge.connect(rec);
+    inputBus.connect(merge, 0, 0); master.connect(merge, 0, 1);
+    rec.port.onmessage = onRec;
+    sendDetParams();
+    await loadDefaultSet();
+    makeEngine();
+    if (!directMode()) await openMic(S.device).catch(e => toast(t('Microphone not available') + ': ' + (e.message || e.name), 5000));
+    setInterval(tick, 10);
+    requestAnimationFrame(draw);
+  }
+
+  async function openMic (deviceId) {
+    closeMic();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: deviceId ? { exact: deviceId } : undefined,
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    micSrc = ctx.createMediaStreamSource(micStream);
+    micSrc.connect(inputBus);
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const sel = $('pDev'), cur = micStream.getAudioTracks()[0].getSettings().deviceId;
+    sel.innerHTML = '';
+    devs.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || 'mic ' + (i + 1); sel.appendChild(o); });
+    if (cur) sel.value = cur;
+  }
+  function closeMic () {
+    if (micStream) micStream.getTracks().forEach(tr => tr.stop());
+    if (micSrc) micSrc.disconnect();
+    micStream = micSrc = null;
+  }
+  const sendDetParams = () => det && det.port.postMessage({ type: 'params', params: { delta: S.delta, floorDb: S.floorDb } });
+
+  // ---------------------------------------------------------------- samples
+  function attackOf (buf) {   // offset of the attack in a sample: first value above 10 % of the peak
+    if (buf._att !== undefined) return buf._att;
+    const d = buf.getChannelData(0); let pk = 0; for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i]));
+    let a = 0; while (a < d.length && Math.abs(d[a]) < 0.1 * pk) a++;
+    return (buf._att = a / buf.sampleRate);
+  }
+  function playSample (plank, vel, when, dest, extraDest) {
+    if (!chooser) return;
+    const c = chooser.choose(plank, vel);
+    if (!c) return;
+    const buf = buffers[c.plank][c.zone][c.level];
+    const s = ctx.createBufferSource(); s.buffer = buf;
+    s.detune.value = (Math.random() - 0.5) * 10;     // ±5 cents, so repeats are not identical
+    const g = ctx.createGain(); g.gain.value = 0.15 + 0.85 * vel;
+    s.connect(g); g.connect(dest); if (extraDest) g.connect(extraDest);
+    s.start(Math.max(ctx.currentTime, when - attackOf(buf)));
+  }
+  async function decodeSet (names, getBytes) {
+    const files = groupSampleNames(names);
+    if (!files.length) throw new Error('empty');
+    const out = [];
+    for (let p = 0; p < files.length; p++) {
+      out[p] = [];
+      for (let z = 0; z < files[p].length; z++) {
+        out[p][z] = [];
+        for (const n of files[p][z]) out[p][z].push(await ctx.decodeAudioData(await getBytes(n)));
+      }
+    }
+    buffers = out;
+    chooser = new SampleChooser(layoutOf(files));
+    numPlanks = chooser.numPlanks;
+    const count = names.filter(n => /plank\d\d\d\.wav$/i.test(n)).length;
+    $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + count + ' ' + t('sounds');
+    if (eng) eng.set({ numPlanks });
+  }
+  async function loadDefaultSet () {
+    setName = '0salazar4';
+    const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+    if (EMBED) return decodeSet(Object.keys(EMBED.sounds), async n => b64(EMBED.sounds[n]));
+    const base = '../sounds/0salazar4/';
+    const names = await (await fetch(base + 'index.json')).json();
+    return decodeSet(names, async n => (await fetch(base + n)).arrayBuffer());
+  }
+  $('bFolder').onclick = () => $('fFolder').click();
+  $('fFolder').onchange = async (ev) => {
+    const fl = [...ev.target.files].filter(f => /plank\d\d\d\.wav$/i.test(f.name));
+    if (!fl.length) { toast(t('No plankPZL.wav files in that folder')); return; }
+    const byName = Object.fromEntries(fl.map(f => [f.name, f]));
+    setName = (fl[0].webkitRelativePath || '').split('/')[0] || 'folder';
+    try { await decodeSet(Object.keys(byName), async n => byName[n].arrayBuffer()); toast(t('Sample set loaded')); }
+    catch (e) { toast(String(e.message || e)); }
+    ev.target.value = '';
+  };
+
+  // ---------------------------------------------------------------- detector input
+  let measuring = null;
+  function onDet (ev) {
+    const m = ev.data;
+    if (m.type === 'env') {
+      for (let i = 0; i < m.peaks.length; i++) M.env.push([m.t + i * m.dt, m.peaks[i]]);
+    } else if (m.type === 'onset') {
+      if (measuring) { measuring.onset(m.t); return; }
+      if (!S.listen || !eng) return;
+      M.onsets.push({ t: m.t, own: false });
+      eng.hit({ t: m.t, amp: m.amp, plank: undefined });
+    }
+  }
+
+  // ---------------------------------------------------------------- clock
+  function tick () {
+    if (!ctx || !eng) return;
+    const now = ctx.currentTime;
+    if (S.listen && !measuring) eng.tick(now - DET_LAG);
+    vpTick(now);
+    // the virtual player hears the machine's phrases when they start
+    for (const mb of machineBars.values()) {
+      if (!mb.heard && mb.first <= now) { mb.heard = true; if (vp) vp.hear(mb.first, mb.n, mb.vel / mb.n); }
+    }
+    if (memDirty && S.learning && now - lastMemSave > 5) { memDirty = false; lastMemSave = now; LS.set('memory', eng.exportMemory()); showMem(); }
+  }
+  let lastMemSave = 0;
+
+  // ---------------------------------------------------------------- virtual player
+  const STYLES = {
+    steady: { style: [0.01, 0.06, 0.85, 0.06, 0.02], improvise: 0 },
+    varied: { style: [0.04, 0.18, 0.5, 0.2, 0.08], improvise: 0.04 },
+    wild: { style: [0.1, 0.2, 0.3, 0.25, 0.15], improvise: 0.35 },
+  };
+  let vp = null, vpNext = null;
+  const directMode = () => !!(vp && S.vDirect);
+  function vpStart () {
+    const st = STYLES[S.vStyle] || STYLES.varied;
+    vp = new VirtualPlayer({ bpm: S.vBpm, style: st.style, improvise: st.improvise, follow: S.vFollow,
+      coupling: 0.5 * S.vFollow, numPlanks, start: ctx.currentTime + 0.6 });
+    vpNext = vp.plan();
+    $('bVP').textContent = t('Stop'); $('bVP').className = 'btn small on';
+    applyRouting();
+  }
+  function vpStop () {
+    vp = null; vpNext = null;
+    $('bVP').textContent = t('Play'); $('bVP').className = 'btn small dark';
+    applyRouting();
+  }
+  function vpTick (now) {
+    if (!vp) return;
+    while (vpNext && vpNext.start - 0.25 < now) {
+      for (const h of vpNext.hits) {
+        const vel = Math.max(0, Math.min(1, (20 * Math.log10(h.amp) + 36) / 30));
+        // direct: straight into the detector (and to the speakers, to hear it)
+        playSample(h.plank, vel, h.t, vpBus, S.vDirect ? inputBus : null);
+      }
+      vpNext = vp.plan();
+    }
+  }
+  // in direct mode the microphone is closed and the machine is not heard by the detector,
+  // so the round trip is only the detector's own (≈ 0)
+  let wasDirect = false;
+  async function applyRouting () {
+    if (!ctx) return;
+    // another input: what was learnt about tempo and latency does not apply to it
+    if (directMode() !== wasDirect && eng) { eng.reset(); wasDirect = directMode(); }
+    if (directMode()) closeMic();
+    else if (!micStream) await openMic(S.device).catch(e => toast(t('Microphone not available') + ': ' + (e.message || e.name), 5000));
+    if (eng) eng.set(engParams());
+  }
+  $('bVP').onclick = () => { if (!ctx) return; vp ? vpStop() : vpStart(); };
+
+  // ---------------------------------------------------------------- latency measurement
+  function measureLatency () {
+    if (!ctx || measuring || !chooser) return;
+    if (directMode()) return;
+    toast(t('Measuring latency… keep quiet'), 5000);
+    const times = [], t0 = ctx.currentTime + 0.4, found = [];
+    for (let i = 0; i < 8; i++) { const w = t0 + i * 0.6; times.push(w); playSample(0, 0.8, w, master); }
+    measuring = { onset (x) { for (let i = 0; i < 8; i++) if (found[i] === undefined && x > times[i] - 0.005 && x < times[i] + 0.45) { found[i] = x - times[i]; break; } } };
+    $('bMeasure').disabled = true;
+    setTimeout(() => {
+      measuring = null; $('bMeasure').disabled = false;
+      const v = found.filter(x => x !== undefined).sort((a, b) => a - b);
+      if (v.length < 3) { toast(t('Latency: no hits heard. Turn the volume up.'), 4000); return; }
+      S.roundTrip = v[Math.floor(v.length / 2)]; save();
+      $('pRT').value = S.roundTrip; showRT();
+      if (eng) { eng.set({ roundTrip: S.roundTrip }); eng.latFixed = false; eng.latErr = []; }
+      toast(t('Round trip measured') + ': ' + Math.round(S.roundTrip * 1000) + ' ms (' + v.length + '/8)');
+    }, 400 + 8 * 600 + 500);
+  }
+  $('bMeasure').onclick = measureLatency;
+
+  // ---------------------------------------------------------------- recording (24-bit stereo WAV)
+  let recording = false, recL = [], recR = [];
+  function onRec (ev) {
+    const m = ev.data;
+    if (m.type === 'recdata') { recL.push(m.l); recR.push(m.r); }
+    if (m.type === 'recdone') finishRec();
+  }
+  $('bRec').onclick = () => {
+    if (!ctx) return;
+    recording = !recording;
+    if (recording) { recL = []; recR = []; }
+    rec.port.postMessage({ type: 'rec', on: recording });
+    $('bRec').classList.toggle('on', recording);
+    $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
+  };
+  function finishRec () {
+    const n = recL.reduce((a, b) => a + b.length, 0);
+    if (!n) return;
+    const sr = ctx.sampleRate, bytes = n * 2 * 3, b = new ArrayBuffer(44 + bytes), v = new DataView(b);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 6, true);
+    v.setUint16(32, 6, true); v.setUint16(34, 24, true); str(36, 'data'); v.setUint32(40, bytes, true);
+    let o = 44;
+    const put = (x) => { const s = Math.max(-8388608, Math.min(8388607, Math.round(x * 8388607))); v.setUint8(o, s & 255); v.setUint8(o + 1, (s >> 8) & 255); v.setUint8(o + 2, (s >> 16) & 255); o += 3; };
+    for (let c = 0; c < recL.length; c++) for (let i = 0; i < recL[c].length; i++) { put(recL[c][i]); put(recR[c][i]); }
+    download(new Blob([b], { type: 'audio/wav' }), 'txalaparta-' + stamp() + '.wav');
+    recL = []; recR = [];
+    toast(t('Recording saved'));
+  }
+  function stamp () {
+    const d = new Date(), p = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+  function download (blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  // ---------------------------------------------------------------- memory card
+  function showMem () {
+    if (!eng) return;
+    const c = eng.vom.counts.get('');
+    const n = c ? Math.round(c.reduce((a, b) => a + b, 0)) : 0;
+    $('memInfo').textContent = n + ' ' + t('phrases learnt');
+  }
+  let clearArmed = null;
+  $('bClear').onclick = () => {
+    const b = $('bClear');
+    if (!clearArmed) {
+      b.classList.add('armed'); b.textContent = t('Sure?');
+      clearArmed = setTimeout(() => { clearArmed = null; b.classList.remove('armed'); b.textContent = t('Clear'); }, 3000);
+      return;
+    }
+    clearTimeout(clearArmed); clearArmed = null; b.classList.remove('armed'); b.textContent = t('Clear');
+    if (eng) { eng.clearMemory(); LS.set('memory', null); showMem(); toast(t('Memory cleared')); }
+  };
+  $('bExport').onclick = () => {
+    if (!eng) return;
+    download(new Blob([JSON.stringify(eng.exportMemory())], { type: 'application/json' }), 'txalaparta-memory-' + stamp() + '.json');
+    toast(t('Memory exported'));
+  };
+  $('bImport').onclick = () => $('fImport').click();
+  $('fImport').onchange = async (ev) => {
+    const f = ev.target.files[0]; ev.target.value = '';
+    if (!f || !eng) return;
+    try { const d = JSON.parse(await f.text()); if (d.type && d.type !== 'memory') throw new Error(); eng.importMemory(d); LS.set('memory', eng.exportMemory()); showMem(); toast(t('Memory imported')); }
+    catch (e) { toast(t('Not a Txalaparta memory file')); }
+  };
+
+  // ---------------------------------------------------------------- controls
+  const fmt = { initiative: v => (+v).toFixed(2), timing: v => Math.round(v * 100) + ' %', delta: v => (+v).toFixed(3),
+    floorDb: v => v + ' dB', vBpm: v => v, vFollow: v => (+v).toFixed(2) };
+  const bindSlider = (id, key, out, after) => {
+    const el = $(id); el.value = S[key];
+    const upd = () => { S[key] = +el.value; if (out) $(out).textContent = fmt[key](el.value); save(); after && after(); };
+    el.addEventListener('input', upd); if (out) $(out).textContent = fmt[key](el.value);
+  };
+  const bindCheck = (id, key, after) => { const el = $(id); el.checked = S[key]; el.onchange = () => { S[key] = el.checked; save(); after && after(); }; };
+  const toEngine = () => eng && eng.set(engParams());
+
+  $('pMode').value = S.mode;
+  $('pMode').onchange = () => { S.mode = $('pMode').value; save(); toEngine(); showInit(); };
+  const showInit = () => { $('rowInit').style.opacity = S.mode === 'intent' ? 1 : 0.4; };
+  bindSlider('pInit', 'initiative', 'oInit', toEngine);
+  bindSlider('pTiming', 'timing', 'oTiming', toEngine);
+  bindCheck('pHutsune', 'hutsune', toEngine);
+  bindCheck('pLearn', 'learning', toEngine);
+  bindSlider('pDelta', 'delta', 'oDelta', sendDetParams);
+  bindSlider('pFloor', 'floorDb', 'oFloor', sendDetParams);
+  const showRT = () => { $('oRT').textContent = Math.round(S.roundTrip * 1000) + ' ms'; };
+  $('pRT').value = S.roundTrip; showRT();
+  $('pRT').addEventListener('input', () => { S.roundTrip = +$('pRT').value; showRT(); save(); toEngine(); });
+  bindCheck('pSelf', 'selfFilter', toEngine);
+  bindCheck('pAutoLat', 'autoLatency', toEngine);
+  $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!directMode()) openMic(S.device).catch(e => toast(String(e.message || e))); };
+  bindSlider('vBpm', 'vBpm', 'oBpm', () => { if (vp) vp.P = 60 / S.vBpm; });
+  $('vStyle').value = S.vStyle;
+  $('vStyle').onchange = () => { S.vStyle = $('vStyle').value; save(); if (vp) { const st = STYLES[S.vStyle]; vp.o.style = st.style; vp.style = st.style.slice(); vp.o.improvise = st.improvise; } };
+  bindSlider('vFollow', 'vFollow', 'oFollow', () => { if (vp) { vp.o.follow = S.vFollow; vp.o.coupling = 0.5 * S.vFollow; } });
+  bindCheck('vDirect', 'vDirect', applyRouting);
+  $('vol').value = S.vol;
+  $('vol').oninput = () => { S.vol = +$('vol').value; if (master) master.gain.value = S.vol; save(); };
+
+  const toggleBtn = (id, key, after) => {
+    const b = $(id), show = () => b.classList.toggle('on', S[key]);
+    b.onclick = () => { S[key] = !S[key]; show(); save(); after && after(); }; show();
+  };
+  toggleBtn('bListen', 'listen', () => { if (!S.listen && eng) eng.reset(); });
+  toggleBtn('bAnswer', 'answer', toEngine);
+  $('bReset').onclick = () => {
+    if (!eng) return;
+    eng.reset(); machineBars.clear();
+    for (const k of ['human', 'machine', 'phrases', 'hutsunes', 'onsets']) M[k].length = 0;
+    M.groups.human.length = 0; M.groups.machine.length = 0; M.P = null; M.barStart = null;
+    $('sBar').textContent = '0'; $('sTempo').textContent = '–'; $('sHits').textContent = '–';
+    $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
+  };
+  const showPanel = () => { document.body.classList.toggle('nopanel', !S.panel); $('bPanel').textContent = t(S.panel ? 'Hide panel' : 'Show panel'); };
+  $('bPanel').onclick = () => { S.panel = !S.panel; save(); showPanel(); };
+  bindCheck('scPlanks', 'scPlanks'); bindCheck('scGroups', 'scGroups');
+  bindSlider('scZoom', 'scZoom');
+
+  // language
+  const langSel = $('pLang');
+  for (const [k, name] of I18N.langs) { const o = document.createElement('option'); o.value = k; o.textContent = name; langSel.appendChild(o); }
+  langSel.value = I18N.lang;
+  langSel.onchange = () => { I18N.setLang(langSel.value); relabel(); };
+  function relabel () {
+    $('bVP').textContent = t(vp ? 'Stop' : 'Play');
+    $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
+    showPanel(); showMem(); renderHelp();
+    if (chooser) $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + buffers.flat(2).length + ' ' + t('sounds');
+  }
+
+  // ---------------------------------------------------------------- help
+  const HELP = {
+    en: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
+<p>Play the txalaparta near your device: the app listens through the microphone and plays the second player's part, answering half a bar after each of your phrases. It learns how you play while you play.</p>
+<h2>Getting started</h2><ol><li>Do not use headphones: the app plays through the speaker, loud enough for you to hear it over the txalaparta.</li>
+<li>Press <b>Measure</b> (INPUT) once, in silence: it plays eight hits and measures the delay from the speaker back to the microphone. It keeps measuring by itself while you play (<i>Auto latency</i>).</li>
+<li>Play steady phrases (for example two hits per phrase). After two bars the machine starts answering.</li></ol>
+<h2>What you see</h2><p>The <b>circle</b> is one bar: your hits (red) at the top, the machine's (blue) at the bottom, the hand is now. The <b>score</b> shows the last seconds; boxes are phrases, green rings are hutsunes (empty phrases), violet labels are the machine's proposals (✓ accepted, ✗ rejected).</p>
+<p><b>Machine</b> shows its role (<i>txakun</i> keeps the base, <i>errena</i> varies) and what it is doing: following you, keeping the base when you improvise, or proposing a figure, a faster tempo or another intensity. If you take up a proposal it counts as accepted.</p>
+<h2>ANSWER</h2><p><b>Intention</b> is the new behaviour; <b>Initiative</b> goes from only following (0) to leading (1). <b>Imitation</b> repeats your last phrase; the <b>Memory</b> modes are the Markov chains of the old version. <b>Timing</b> is where the answer starts within the bar.</p>
+<h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
+<h2>INPUT</h2><p>The line shows the microphone level; red marks are your hits, blue marks are the machine's own hits, which it ignores. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
+<h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
+<h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
+    es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
+<p>Toca la txalaparta cerca del dispositivo: la app escucha por el micrófono y toca la parte del segundo intérprete, respondiendo medio compás después de cada una de tus frases. Aprende cómo tocas mientras tocas.</p>
+<h2>Para empezar</h2><ol><li>Sin auriculares: la app suena por el altavoz, lo bastante fuerte para oírla por encima de la txalaparta.</li>
+<li>Pulsa <b>Medir</b> (ENTRADA) una vez, en silencio: toca ocho golpes y mide el retraso del altavoz al micrófono. Mientras tocas sigue midiéndolo sola (<i>Latencia automática</i>).</li>
+<li>Toca frases estables (por ejemplo dos golpes por frase). A los dos compases la máquina empieza a responder.</li></ol>
+<h2>Qué se ve</h2><p>El <b>círculo</b> es un compás: tus golpes (rojo) arriba, los de la máquina (azul) abajo; la aguja es el ahora. La <b>partitura</b> muestra los últimos segundos; las cajas son frases, los anillos verdes son hutsunes (frases vacías) y las etiquetas violetas las propuestas de la máquina (✓ aceptada, ✗ rechazada).</p>
+<p><b>Máquina</b> muestra su papel (<i>txakun</i> mantiene la base, <i>errena</i> varía) y qué está haciendo: seguirte, mantener la base cuando improvisas o proponer una figura, un tempo más rápido u otra intensidad. Si recoges una propuesta cuenta como aceptada.</p>
+<h2>RESPUESTA</h2><p><b>Intención</b> es el comportamiento nuevo; <b>Iniciativa</b> va de solo seguir (0) a llevar la iniciativa (1). <b>Imitación</b> repite tu última frase; los modos <b>Memoria</b> son las cadenas de Markov de la versión antigua. <b>Momento</b> es dónde empieza la respuesta dentro del compás.</p>
+<h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
+<h2>ENTRADA</h2><p>La línea es el nivel del micrófono; las marcas rojas son tus golpes y las azules los de la propia máquina, que ignora. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
+<h2>JUGADOR VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
+<h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
+  };
+  function renderHelp () { $('helpIn').innerHTML = (HELP[I18N.lang] || HELP.en) + `<p><button class="btn" id="bHelpClose">OK</button></p>`; $('bHelpClose').onclick = () => $('help').classList.remove('show'); }
+  $('bHelp').onclick = () => $('help').classList.add('show');
+  $('help').onclick = (e) => { if (e.target.id === 'help') $('help').classList.remove('show'); };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('help').classList.remove('show'); });
+
+  // ---------------------------------------------------------------- drawing
+  const peakOf = (an, buf) => { an.getFloatTimeDomainData(buf); let p = 0; for (let i = 0; i < buf.length; i++) p = Math.max(p, Math.abs(buf[i])); return p; };
+  const meterW = (p) => Math.max(0, Math.min(100, (20 * Math.log10(p + 1e-9) + 60) / 60 * 100)) + '%';
+  let abuf;
+  function draw () {
+    requestAnimationFrame(draw);
+    if (!ctx || !eng) return;
+    const now = ctx.currentTime - DET_LAG;
+    trim(now);
+    abuf = abuf || new Float32Array(1024);
+    $('mIn').style.width = meterW(peakOf(anIn, abuf));
+    $('mOut').style.width = meterW(peakOf(anOut, abuf));
+    if (eng.P) M.P = eng.P;
+    const labels = { human: t('human'), machine: t('machine') };
+    drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels,
+      waitText: S.listen ? t('waiting for the tempo…') : t('listening off') });
+    drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups },
+      { zoom: S.scZoom, planks: S.scPlanks, groups: S.scGroups, numPlanks, labels });
+    drawScope($('scope'), M.env, M.onsets, now, S.floorDb);
+  }
+
+  // ---------------------------------------------------------------- start
+  $('ver').textContent = 'v' + VERSION;
+  I18N.apply(); relabel(); showInit();
+  $('bStart').onclick = async () => {
+    $('bStart').disabled = true;
+    try { await startAudio(); $('start').classList.add('hide'); showMem(); }
+    catch (e) {
+      $('bStart').disabled = false;
+      $('startMsg').textContent = (e.name ? e.name + ': ' : '') + (e.message || e) +
+        (window.isSecureContext ? '' : ' — the page must be opened over https or localhost');
+    }
+  };
+  globalThis.TxalaApp = { get eng () { return eng; }, get ctx () { return ctx; }, M, S };   // for tests and the console
+})();

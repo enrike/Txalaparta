@@ -3,6 +3,7 @@
 // Follows the period P between the starts of the human's phrases (one bar). It predicts
 // the next start, measures the error and corrects phase and period (an adaptive
 // oscillator), so it follows accelerations and is not thrown by single late/early phrases.
+{ // block scope: in the browser these files share one global scope
 
 class TempoFollower {
   constructor (opts = {}) {
@@ -19,6 +20,7 @@ class TempoFollower {
     this.prev = null;     // previous interval while starting
     this.last = null;     // time of the last real phrase start
     this.miss = null;     // real interval of the last phrase that missed the prediction
+    this.raws = [];       // last real intervals between phrase starts
   }
 
   get ready () { return this.P !== null; }
@@ -47,6 +49,19 @@ class TempoFollower {
     const pred = this.ref + this.P, e = t - pred;
     const raw = this.last !== null ? t - this.last : null;
     this.last = t;
+    if (raw !== null) { this.raws.push(raw); if (this.raws.length > 3) this.raws.shift(); }
+    // three real intervals in a row that agree but not with P: the tempo is wrong and false
+    // hutsunes may be keeping it wrong (each one moves the prediction a whole bar), so take
+    // those intervals. 2P is a hutsune every other bar: believable at slow tempos, but above
+    // 100 bars/min it is much more likely that P is half the real period.
+    if (this.raws.length === 3) {
+      const m = (this.raws[0] + this.raws[1] + this.raws[2]) / 3, r = m / this.P;
+      if (Math.max(...this.raws) - Math.min(...this.raws) < 0.15 * m && m >= this.minP && m <= this.maxP &&
+          (r < 0.8 || r > 1.25) && !(r > 1.75 && r < 2.3 && this.P >= 0.6)) {
+        this.P = m; this.ref = t; this.miss = null; this.raws = [];
+        return e;
+      }
+    }
     if (Math.abs(e) > 0.45 * this.P) {   // too far off to be a correction: re-sync the phase
       this.ref = t;
       // two misses in a row whose real intervals agree: the tempo is wrong (e.g. locked at
@@ -68,3 +83,4 @@ class TempoFollower {
 
 if (typeof module !== 'undefined') module.exports = { TempoFollower };
 else (globalThis.Txala = globalThis.Txala || {}).TempoFollower = TempoFollower;
+}

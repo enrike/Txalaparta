@@ -28,3 +28,6 @@ Decisions taken while designing the new Interactive Txalaparta. The reasoning is
 | D21 | A machine phrase is compressed if needed so that it ends before the human's next phrase is due. |
 | D22 | The machine's base figure (when it acts as txakun) is the human's most usual figure lately. |
 | D23 | Proposals (figure, tempo, intensity) last about five bars and are judged against what the human did before (figures: adopted more often than by chance; tempo: period 2.5 % shorter; intensity: mean level moved 0.06). Initiative 0 means no proposals. |
+| D24 | The tempo follower re-takes the period when three real intervals between phrase starts agree with each other but not with it. Twice the period is accepted as "a hutsune every other bar" only below 100 bars/min; faster than that it is taken as a period that is half the real one. |
+| D25 | Rec WAV records stereo: microphone left, machine right (useful later for two-player event logs). |
+| D26 | Until plank recognition exists (step 3), the machine alternates planks and the score draws the human's hits alternating between two rows. |

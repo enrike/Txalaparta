@@ -6,7 +6,30 @@ Plain JavaScript, no build step and no dependencies.
 - `engine/` — the interactive engine, with no audio and no UI: phrases, tempo follower,
   hutsunes, the machine's own sound and latency, memories, intention layer, sample choice,
   and a virtual player. Runs in browsers and in Node.
-- `test/` — the audio test page (microphone, latency, hit detector in an AudioWorklet).
+- `audio/` — the AudioWorklet processors: hit detector and stereo recorder.
+- `app/` — the app (`index.html`): top bar, circle, score and side panel; `app.js` wires the
+  audio graph to the engine, `views.js` draws, `i18n.js` holds the translations.
+- `sounds/0salazar4/` — the default sample set (`plankPZL.wav`; `index.json` lists the files).
+- `test/` — the audio test page (microphone, latency, hit detector).
+
+## Running the app
+
+Browsers only allow the microphone on `https://` or `http://localhost`, and AudioWorklets
+are not loaded from `file://`. Either serve this folder:
+
+```bash
+cd web && python3 -m http.server 8000     # then open http://localhost:8000/app/
+```
+
+or build one self-contained HTML file (scripts, worklet and samples inside), which can be
+opened from disk on a desktop or uploaded anywhere:
+
+```bash
+node web/app/build-single.js txalaparta.html
+```
+
+The virtual player (side panel) plays a simulated human; with *Direct* it goes straight into
+the detector, so the app can be tried without a txalaparta or a microphone.
 
 ## Tests
 

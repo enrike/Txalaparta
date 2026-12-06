@@ -6,6 +6,7 @@
 // They learn "after this context the human played X" and are asked "after this context
 // (ending with the human's phrase) what does the machine play?": the machine answers the
 // way the human answers it.
+{ // block scope: in the browser these files share one global scope
 
 const NSYM = 5;
 
@@ -107,3 +108,4 @@ function withTemperature (p, tau) {
 
 if (typeof module !== 'undefined') module.exports = { VariableOrderMemory, FixedOrderMemory, sample, withTemperature, priorFor, NSYM };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { VariableOrderMemory, FixedOrderMemory, sample, withTemperature, priorFor, NSYM });
+}

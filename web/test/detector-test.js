@@ -3,7 +3,7 @@
 // from the real plank samples, with noise and room reverb. Run: node detector-test.js
 const fs = require('fs');
 const path = require('path');
-const { Detector } = require('./detector-worklet.js');
+const { Detector } = require('../audio/detector-worklet.js');
 
 function readWav (file) {
   const b = fs.readFileSync(file);

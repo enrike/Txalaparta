@@ -2,6 +2,7 @@
 // Txalaparta — a virtual human player, for trying the app without a txalaparta and for
 // tests. It plays one phrase per bar with its own style and tempo, listens to the
 // machine and, depending on its settings, follows its tempo and adopts its proposals.
+{ // block scope: in the browser these files share one global scope
 
 class VirtualPlayer {
   constructor (opts = {}) {
@@ -85,3 +86,4 @@ function seeded (seed = 1) {
 
 if (typeof module !== 'undefined') module.exports = { VirtualPlayer, seeded };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { VirtualPlayer, seeded });
+}

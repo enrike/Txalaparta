@@ -9,6 +9,7 @@
 // Input : hit({t, amp, plank}) for every detected hit; tick(now) often (every ~10 ms).
 // Output: onPlay({t, playAt, plank, vel, bar}) for every hit to play;
 //         onEvent({type, …}) for the UI and logs (see emit calls).
+{ // block scope: in the browser these files share one global scope
 
 const Mem = typeof require !== 'undefined' ? require('./memory.js') : globalThis.Txala;
 const { TempoFollower } = typeof require !== 'undefined' ? require('./tempo.js') : globalThis.Txala;
@@ -400,3 +401,4 @@ class Engine {
 
 if (typeof module !== 'undefined') module.exports = { Engine, MODES };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { Engine, MODES });
+}
