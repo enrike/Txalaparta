@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Engine tests: the engine plays against the virtual player in a simulated room.
+// The machine's sound reaches the microphone after the true round trip (so it hears
+// itself), the engine starts with a wrong latency estimate, and detection has small
+// timing errors. Run: node web/engine/test/engine-test.js
+const { Engine } = require('../engine.js');
+const { seeded } = require('../virtual-player.js');
+const { SampleChooser, groupSampleNames, layoutOf } = require('../samples.js');
+const { VariableOrderMemory, FixedOrderMemory } = require('../memory.js');
+const { TempoFollower } = require('../tempo.js');
+
+let failures = 0;
+function check (name, ok, info = '') {
+  console.log((ok ? '[ok]   ' : '[FAIL] ') + name + (info ? '  — ' + info : ''));
+  if (!ok) failures++;
+}
+
+const { simulate, evs, median } = require('./sim.js');
+
+// ---------------------------------------------------------------- unit checks
+{
+  const t = new TempoFollower();
+  let time = 0;
+  for (let i = 0; i < 40; i++) { t.onStart(time); time += 60 / (60 + i); }   // 60 → 99 bars/min
+  check('tempo follows an acceleration', Math.abs(60 / t.P - 99) < 4, (60 / t.P).toFixed(1) + ' bars/min (true 99)');
+}
+{
+  const files = groupSampleNames(['plank000.wav', 'plank001.wav', 'plank020.wav', 'plank200.wav', 'plank201.wav', 'plank202.wav']);
+  const c = new SampleChooser(layoutOf(files), seeded(3));
+  let okZones = true;
+  for (let i = 0; i < 200; i++) { const s = c.choose(0, Math.random()); if (!files[s.plank][s.zone] || !files[s.plank][s.zone][s.level]) okZones = false; }
+  check('samples: zones with gaps are never empty (old bug #3)', okZones);
+  check('samples: a plank without samples uses the nearest one (old bug #4)', c.choose(1, 0.5).plank !== 1 && c.choose(5, 0.5).plank === 2);
+  check('samples: louder velocity, louder level', c.choose(2, 0.05).level === 0 && c.choose(2, 0.99).level === 2);
+}
+{
+  const m = new FixedOrderMemory(2), seq = [];
+  let ok = true;
+  for (let i = 0; i < 200; i++) { seq.push(i % 5); m.learn(seq); const p = m.predict(seq); if (p.length !== 5 || Math.abs(p.reduce((a, b) => a + b) - 1) > 1e-9) ok = false; }
+  check('old Markov memories give valid distributions', ok);
+}
+
+// ---------------------------------------------------------------- simulations
+{ // steady player, machine hears itself, latency guess 30 ms wrong
+  const { log, eng, R } = simulate({ seconds: 150, seed: 2, player: { bpm: 70 }, rtGuess: 0.135 + 0.03, inLat: 0.05, outLat: 0.085 });
+  const ends = evs(log, 'phraseEnd'), truthN = log.human.filter(h => h.n > 0).length;
+  check('phrases: as many human phrases as played (own sound ignored)', Math.abs(ends.length - truthN) <= 2, ends.length + ' detected / ' + truthN + ' played');
+  // compare sizes phrase by phrase, matched by start time
+  let same = 0, matched = 0;
+  for (const e of ends) {
+    const h = log.human.find(x => x.detStart !== null && Math.abs(x.detStart - e.t) < 0.03);
+    if (h) { matched++; if (h.n === e.n) same++; }
+  }
+  check('phrases: number of hits right', same >= matched * 0.97 && matched >= truthN * 0.95, same + ' / ' + matched);
+  check('latency: measured from its own hits', Math.abs(eng.params.roundTrip - R) < 0.004, (eng.params.roundTrip * 1000).toFixed(1) + ' ms (true ' + (R * 1000).toFixed(1) + ', start ' + ((R + 0.03) * 1000).toFixed(0) + ')');
+  // answer timing: machine phrase start vs human phrase start + timing·P (real time)
+  const errs = [];
+  for (const m of log.machine) {
+    const h = log.human.filter(x => x.start < m.start).pop();
+    if (h && m.bar > 12) errs.push(m.start - (h.start + 0.5 * h.P));
+  }
+  const med = median(errs.map(Math.abs));
+  check('answers land half a bar after the human phrase', med < 0.015, 'median error ' + (med * 1000).toFixed(1) + ' ms over ' + errs.length + ' answers');
+  check('no false hutsunes with a steady player', evs(log, 'hutsune').length <= log.human.filter(h => h.n === 0).length + 1,
+    evs(log, 'hutsune').length + ' detected / ' + log.human.filter(h => h.n === 0).length + ' played');
+}
+{ // hutsunes
+  const { log } = simulate({ seconds: 150, seed: 4, player: { bpm: 75, style: [0.15, 0.1, 0.6, 0.15, 0] } });
+  const truth = log.human.filter((h, i) => h.n === 0 && i > 4).length;
+  const found = evs(log, 'hutsune').length;
+  check('hutsunes found', found >= truth * 0.8 && found <= truth * 1.2 + 1, found + ' detected / ' + truth + ' played');
+}
+{ // accelerating player
+  const { log, eng } = simulate({ seconds: 120, seed: 5, player: { bpm: 60, accel: 25 } });
+  const trueBpm = 60 / log.human[log.human.length - 3].P;
+  check('tempo follows an accelerating player', Math.abs(60 / eng.P - trueBpm) < 4, (60 / eng.P).toFixed(1) + ' vs ' + trueBpm.toFixed(1) + ' bars/min');
+}
+{ // imitation mode answers the previous phrase's size (decision D3)
+  const { log } = simulate({ seconds: 90, seed: 6, params: { mode: 'imitation' }, player: { style: [0, 0.3, 0.4, 0.3, 0] } });
+  const ans = evs(log, 'answer').filter(a => a.bar > 3), ends = evs(log, 'phraseEnd');
+  let ok = 0;
+  for (const a of ans) { const prev = ends.filter(e => e.bar === a.bar - 1)[0]; if (prev && prev.n === a.n) ok++; }
+  check('imitation repeats the previous human phrase', ok >= ans.length * 0.9, ok + ' / ' + ans.length);
+}
+{ // memory: the human always answers with a fixed rule; the machine learns to answer the same way
+  const rule = { 1: 3, 2: 2, 3: 1, 4: 2, 0: 2 };
+  const { log } = simulate({ seconds: 300, seed: 7, params: { mode: 'intent', initiative: 0 }, player: { respond: (m) => rule[m] } });
+  const ans = evs(log, 'answer').filter(a => a.bar > 120 && a.mode === 'follow'), ends = evs(log, 'phraseEnd');
+  let ok = 0, n = 0;
+  for (const a of ans) { const prev = ends.filter(e => e.bar === a.bar - 1)[0]; if (prev) { n++; if (rule[prev.n] === a.n) ok++; } }
+  check('memory learns how the player answers', ok >= n * 0.7, ok + ' / ' + n + ' answers follow the learnt rule');
+}
+{ // intention: stable player → proposals; follower accepts some, stubborn one rejects
+  const follower = simulate({ seconds: 300, seed: 8, params: { initiative: 0.8 }, player: { follow: 0.9, coupling: 0.6, style: [0, 0.05, 0.9, 0.05, 0] } });
+  const stubborn = simulate({ seconds: 300, seed: 8, params: { initiative: 0.8 }, player: { follow: 0, coupling: 0, style: [0, 0.05, 0.9, 0.05, 0] } });
+  const pf = evs(follower.log, 'proposal'), ps = evs(stubborn.log, 'proposal');
+  const acc = (p) => p.filter(e => e.state === 'accepted').length, starts = (p) => p.filter(e => e.state === 'start').length;
+  check('a stable player gets proposals', starts(pf) >= 5 && starts(ps) >= 5, starts(pf) + ' and ' + starts(ps) + ' proposals in 5 min');
+  const rate = (p) => acc(p) / Math.max(1, starts(p));
+  check('a following player accepts more proposals than a stubborn one', rate(pf) > rate(ps) + 0.2, acc(pf) + '/' + starts(pf) + ' vs ' + acc(ps) + '/' + starts(ps));
+  const quiet = simulate({ seconds: 300, seed: 8, params: { initiative: 0 }, player: { style: [0, 0.05, 0.9, 0.05, 0] } });
+  check('initiative 0: no proposals', starts(evs(quiet.log, 'proposal')) === 0);
+}
+{ // roles: stable player → machine is errena; improvising player → machine keeps the base (txakun)
+  const roles = (log) => { const a = evs(log, 'answer').filter(x => x.bar > 30); return a.filter(x => x.role === 'txakun').length / a.length; };
+  const stable = simulate({ seconds: 240, seed: 9, params: { initiative: 0.7 }, player: { style: [0, 0.05, 0.9, 0.05, 0] } });
+  const wild = simulate({ seconds: 240, seed: 9, params: { initiative: 0.7 }, player: { improvise: 0.8 } });
+  check('roles: with a steady player the machine is mostly errena', roles(stable.log) < 0.5, Math.round(100 * roles(stable.log)) + ' % txakun');
+  check('roles: with an improvising player the machine is mostly txakun', roles(wild.log) > 0.5, Math.round(100 * roles(wild.log)) + ' % txakun');
+}
+{ // long silence resets the playing but keeps the memory
+  const e = new Engine({ params: {} });
+  let t = 0; for (let i = 0; i < 10; i++) { e.hit({ t, amp: 0.1 }); e.hit({ t: t + 0.1, amp: 0.1 }); for (let c = t; c < t + 0.8; c += 0.01) e.tick(c); t += 0.8; }
+  const learnt = e.vom.counts.size;
+  e.tick(t + 5);
+  check('long silence resets tempo, keeps memory', e.P === null && e.vom.counts.size >= learnt && learnt > 0);
+}
+{ // memory export / import
+  const { eng } = simulate({ seconds: 60, seed: 10 });
+  const data = JSON.parse(JSON.stringify(eng.exportMemory()));
+  const e2 = new Engine({}); e2.importMemory(data);
+  check('memory export/import', JSON.stringify(e2.exportMemory()) === JSON.stringify(eng.exportMemory()));
+  let threw = false; try { e2.importMemory({ app: 'Lauki' }); } catch (err) { threw = true; }
+  check('memory of another app is refused', threw);
+}
+
+console.log(failures ? failures + ' FAILED' : 'all passed');
+process.exit(failures ? 1 : 0);

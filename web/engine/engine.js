@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Txalaparta — the interactive engine. No audio and no UI: hits go in, planned hits come out.
+//
+// Clock: every time is in seconds on the *detected* timeline, the one the hit detector
+// stamps its hits with. A sound the engine wants to be heard (detected) at time X is
+// played at X − roundTrip; the round trip is measured all the time from the machine's
+// own hits coming back through the microphone.
+//
+// Input : hit({t, amp, plank}) for every detected hit; tick(now) often (every ~10 ms).
+// Output: onPlay({t, playAt, plank, vel, bar}) for every hit to play;
+//         onEvent({type, …}) for the UI and logs (see emit calls).
+
+const Mem = typeof require !== 'undefined' ? require('./memory.js') : globalThis.Txala;
+const { TempoFollower } = typeof require !== 'undefined' ? require('./tempo.js') : globalThis.Txala;
+const { VariableOrderMemory, FixedOrderMemory, sample, withTemperature } = Mem;
+
+const MODES = ['intent', 'imitation', 'markov1', 'markov2', 'markov4'];
+
+class Engine {
+  constructor (opts = {}) {
+    this.rng = opts.rng || Math.random;
+    this.onPlay = opts.onPlay || (() => {});
+    this.onEvent = opts.onEvent || (() => {});
+    this.params = Object.assign({
+      mode: 'intent',        // see MODES
+      answer: true,          // play answers
+      learning: true,
+      initiative: 0.5,       // 0 = only follows, 1 = leads
+      timing: 0.5,           // where the answer starts, as a fraction of the bar after the human phrase start
+      hutsune: true,         // detect empty phrases of the human
+      selfFilter: true,      // ignore the machine's own hits heard through the microphone
+      autoLatency: true,     // measure the round trip from those hits
+      roundTrip: 0.1,        // s, speaker → microphone (initial value, then measured)
+      numPlanks: 3,
+    }, opts.params || {});
+    this.vom = new VariableOrderMemory();
+    this.fixed = { markov1: new FixedOrderMemory(1), markov2: new FixedOrderMemory(2), markov4: new FixedOrderMemory(4) };
+    this.bank = [[], [], [], [], []];      // human phrases by number of hits (realisations to reuse)
+    this.reset();
+  }
+
+  // ---------------------------------------------------------------- state
+  reset () {                               // forgets the current playing, keeps the memory
+    this.tempo = new TempoFollower();
+    this.cur = null;                       // open human phrase
+    this.lastHuman = null;                 // last closed human phrase
+    this.seq = [];                         // alternating symbols h, m, h, m…
+    this.bar = 0;
+    this.lastActivity = null;
+    this.own = [];                         // machine hits waiting to be heard: {X, matched}
+    this.ownMatches = 0;
+    this.latErr = [];
+    this.latFixed = false;
+    this.gapEMA = null;                    // human gap between hits inside a phrase
+    this.dbs = [];                         // recent human hit levels (dB)
+    this.levels = [];                      // recent human phrase levels (0–1)
+    this.hs = 0.8; this.ms = 0.8;          // surprise (bits, smoothed) of human / machine phrases
+    this.pendingDecision = false;
+    this.machine = { base: 2, lastByN: {}, recent: [] };
+    this.intent = { mode: 'follow', proposal: null, cooldown: 4, barsSince: 0 };
+    this.tdOffset = 0;                     // timing shift used by tempo proposals
+    this.velScale = 1;                     // intensity shift used by intensity proposals
+  }
+
+  clearMemory () {
+    this.vom.reset();
+    for (const k in this.fixed) this.fixed[k].reset();
+    this.bank = [[], [], [], [], []];
+  }
+
+  set (p) { Object.assign(this.params, p); }
+
+  emit (type, data = {}) { this.onEvent(Object.assign({ type }, data)); }
+
+  get P () { return this.tempo.P; }
+
+  phraseGap () {      // gap between hits that separates phrases
+    return this.P ? Math.min(0.45, Math.max(0.12, 0.35 * this.P)) : 0.25;
+  }
+
+  // ---------------------------------------------------------------- input
+  hit (h) {
+    const t = h.t;
+    if (this.params.selfFilter && this.matchOwn(t)) return;
+    this.lastActivity = t;
+    this.trackLevel(h.amp);
+    if (this.cur && t - this.cur.hits[this.cur.hits.length - 1].t <= this.phraseGap()) {
+      this.cur.hits.push(h);
+      this.emit('hit', { t, amp: h.amp, plank: h.plank, n: this.cur.hits.length, bar: this.bar });
+      return;
+    }
+    if (this.cur) this.closePhrase();
+    this.startPhrase(h);
+  }
+
+  tick (now) {
+    this.now = now;
+    if (this.cur && now - this.cur.hits[this.cur.hits.length - 1].t > this.phraseGap()) this.closePhrase();
+    const exp = this.tempo.expected();
+    if (this.params.hutsune && exp !== null && !this.cur && this.bar >= 3 && now > exp + 0.35 * this.P) this.hutsune(exp, now);
+    if (this.lastActivity !== null && now - this.lastActivity > Math.max(3 * (this.P || 1), 3)) {
+      this.reset();
+      this.emit('reset', { reason: 'silence' });
+    }
+    this.own = this.own.filter(o => o.X > now - 0.3);
+  }
+
+  // is this hit one of the machine's own, coming back through the microphone?
+  matchOwn (t) {
+    const sure = this.latFixed;
+    const lo = sure ? 0.03 : 0.07, hi = sure ? 0.07 : 0.12;
+    // each machine hit is matched once; an already matched one only hides its own tail
+    let best = null;
+    for (const o of this.own) {
+      if (o.matched) continue;
+      if (t >= o.X - lo && t <= o.X + hi && (!best || Math.abs(t - o.X) < Math.abs(t - best.X))) best = o;
+    }
+    if (!best) {
+      const tail = this.own.some(o => o.matched && t >= o.at && t <= o.at + 0.04);
+      if (tail) this.emit('own', { t, tail: true });
+      return tail;
+    }
+    if (!best.matched) {
+      best.matched = true; best.at = t;
+      const e = t - best.X;
+      this.ownMatches++;
+      if (this.params.autoLatency) {
+        // first the median of a few errors, then small steps
+        this.latErr.push(e);
+        if (this.latErr.length >= 5) {
+          const s = this.latErr.slice().sort((a, b) => a - b), m = s[2];
+          const step = this.latFixed ? Math.max(-0.005, Math.min(0.005, 0.5 * m)) : m;
+          this.params.roundTrip = Math.max(0, this.params.roundTrip + step);
+          this.latFixed = true;
+          this.latErr = [];
+          this.emit('latency', { t, roundTrip: this.params.roundTrip, error: m });
+        }
+      }
+    }
+    this.emit('own', { t });
+    return true;
+  }
+
+  trackLevel (amp) {
+    this.dbs.push(20 * Math.log10(Math.max(amp || 0, 1e-6)));
+    if (this.dbs.length > 64) this.dbs.shift();
+  }
+
+  // level 0–1 of a hit relative to the player's own range (automatic dynamics)
+  norm (amp) {
+    if (this.dbs.length < 4) return 0.6;
+    const s = this.dbs.slice().sort((a, b) => a - b);
+    const lo = s[Math.floor(s.length * 0.1)], hi = s[Math.floor(s.length * 0.95)];
+    const db = 20 * Math.log10(Math.max(amp || 0, 1e-6));
+    return Math.max(0, Math.min(1, (db - lo + 3) / (hi - lo + 6)));
+  }
+
+  // ---------------------------------------------------------------- phrases
+  startPhrase (h) {
+    this.cur = { start: h.t, hits: [h] };
+    const err = this.tempo.onStart(h.t);
+    this.bar++;
+    this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err });
+    this.emit('hit', { t: h.t, amp: h.amp, plank: h.plank, n: 1, bar: this.bar });
+    this.answerTo(h.t);
+  }
+
+  closePhrase () {
+    const ph = this.cur; this.cur = null;
+    const hits = ph.hits.slice(0, 4);
+    const n = hits.length;
+    if (n > 1) {
+      const g = (hits[n - 1].t - hits[0].t) / (n - 1);
+      this.gapEMA = this.gapEMA === null ? g : 0.7 * this.gapEMA + 0.3 * g;
+    }
+    const phrase = {
+      start: ph.start, n,
+      hits: hits.map(x => ({ dt: x.t - ph.start, lvl: this.norm(x.amp), plank: x.plank })),
+    };
+    phrase.level = phrase.hits.reduce((a, x) => a + x.lvl, 0) / n;
+    this.humanSymbol(n, phrase);
+    this.emit('phraseEnd', { t: ph.start, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level });
+  }
+
+  hutsune (exp, now) {
+    this.tempo.onHutsune();
+    this.bar++;
+    this.emit('hutsune', { t: exp, bar: this.bar });
+    this.humanSymbol(0, { start: exp, n: 0, hits: [], level: null });
+    this.answerTo(exp);
+  }
+
+  // the base figure (txakun): the human's most usual number of hits lately
+  updateBase () {
+    const c = [0, 0, 0, 0, 0];
+    this.seq.forEach((x, i) => { if (i % 2 === 0 && x > 0 && x < 5 && i >= this.seq.length - 64) c[x]++; });
+    const m = Math.max(...c);
+    if (m > 0) this.machine.base = c.indexOf(m);
+  }
+
+  // a human phrase is complete: surprise, learning, bank, proposals
+  humanSymbol (n, phrase) {
+    if (this.seq.length % 2 === 1) this.seq.push(5);   // the machine did not answer the previous one
+    const ctx = this.seq.slice();
+    const s = this.vom.surprise(ctx, n);
+    this.hs = 0.75 * this.hs + 0.25 * s;
+    this.seq.push(n);
+    if (this.seq.length > 64) this.seq.splice(0, 2);
+    if (this.params.learning) {
+      this.vom.learn(this.seq);
+      for (const k in this.fixed) this.fixed[k].learn(this.seq);
+      if (n > 0) {
+        const b = this.bank[n];
+        b.push(phrase);
+        if (b.length > 30) b.shift();
+      }
+    }
+    this.lastHuman = phrase;
+    this.updateBase();
+    if (phrase.level !== null) { this.levels.push(phrase.level); if (this.levels.length > 16) this.levels.shift(); }
+    this.checkProposal(phrase);
+  }
+
+  // ---------------------------------------------------------------- answers
+  // Called when a human phrase starts (or a hutsune is found). As in the original, the
+  // answer is decided now, from the phrases before this one (decision D3).
+  answerTo (start) {
+    if (!this.params.answer || !this.P || this.lastHuman === null) return;
+    const now = Math.max(this.now ?? start, start);
+    let X = start + (this.params.timing + this.tdOffset) * this.P;
+    const late = X - this.params.roundTrip < now + 0.015;
+    if (late) X = now + 0.015 + this.params.roundTrip;
+    const d = this.decide();
+    // the sequence alternates human (even index), machine (odd index); the human phrase that
+    // starts now is not closed yet, so this answers the previous one (as in the old version)
+    if (this.seq.length % 2 === 1) this.seq.push(d.n); else this.seq[this.seq.length - 1] = d.n;
+    // the machine's own variation: how unexpected this answer is after its recent answers
+    const rc = [0, 0, 0, 0, 0]; for (const x of this.machine.recent) rc[x]++;
+    const own = -Math.log2((rc[d.n] + 0.25) / (this.machine.recent.length + 1.25));
+    this.ms = 0.75 * this.ms + 0.25 * own;
+    this.machine.recent.push(d.n); if (this.machine.recent.length > 8) this.machine.recent.shift();
+    const role = this.ms > this.hs ? 'errena' : 'txakun';
+    const hits = d.n ? this.realise(d) : [];
+    for (const h of hits) {
+      const t = X + h.dt;
+      this.own.push({ X: t, matched: false });
+      this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: this.bar });
+    }
+    this.emit('answer', { t: X, bar: this.bar, n: d.n, mode: d.mode, role, late,
+      proposal: this.intent.proposal ? { kind: this.intent.proposal.type, target: this.intent.proposal.target, bar: this.intent.proposal.bars } : null,
+      hs: this.hs, ms: this.ms });
+  }
+
+  context () {   // sequence ending with the last human symbol
+    const s = this.seq.slice();
+    if (s.length % 2 === 0) s.pop();   // drop a pending machine symbol
+    return s;
+  }
+
+  decide () {
+    const mode = this.params.mode, ctx = this.context(), lastH = ctx[ctx.length - 1];
+    this.tdOffset = 0; this.velScale = 1;
+    const fix00 = (n) => (n === 0 && lastH === 0 ? 2 : n);
+    const surprise = (n) => this.vom.surprise(ctx, n);
+    if (mode === 'imitation') {
+      const n = this.lastHuman ? this.lastHuman.n : 2;
+      return { n, mode, copy: this.lastHuman, surprise: surprise(n) };
+    }
+    if (this.fixed[mode]) {
+      const n = fix00(sample(this.fixed[mode].predict(ctx), this.rng));
+      return { n, mode, surprise: surprise(n) };
+    }
+    return this.intention(ctx, lastH, fix00, surprise);
+  }
+
+  // follow / base / propose, regulated by how surprising the human is (D14)
+  intention (ctx, lastH, fix00, surprise) {
+    const I = this.params.initiative, it = this.intent;
+    const target = 0.6 + 1.4 * I;                 // total novelty wanted (bits)
+    const budget = target - this.hs;              // what is left for the machine
+    const p = this.vom.predict(ctx);
+    it.barsSince++;
+
+    if (it.proposal) {
+      const pr = it.proposal;
+      pr.bars++;
+      if (pr.type === 'tempo') this.tdOffset = pr.bars <= 4 ? -0.03 * Math.min(pr.bars, 3) : 0;
+      if (pr.type === 'intensity') this.velScale = pr.target;
+      const n = pr.type === 'figure' ? pr.target : this.machine.base;
+      return { n, mode: 'propose', surprise: surprise(n) };
+    }
+    if (this.hs > target + 0.4 && this.bar > 6) {   // the human is improvising: keep the base
+      it.mode = 'base';
+      return { n: fix00(this.machine.base), mode: 'base', surprise: surprise(this.machine.base) };
+    }
+    if (budget > 0.4 && it.barsSince >= it.cooldown && this.bar > 8 && this.rng() < I * (0.2 + 0.4 * Math.min(1, budget))) {
+      const pr = this.newProposal(p);
+      if (pr) {
+        it.proposal = pr; it.barsSince = 0;
+        this.emit('proposal', { state: 'start', kind: pr.type, target: pr.target, bar: this.bar });
+        return this.intention(ctx, lastH, fix00, surprise);
+      }
+    }
+    it.mode = 'follow';
+    const tau = Math.max(0.5, Math.min(3, 0.7 + 1.2 * budget));
+    const n = fix00(sample(withTemperature(p, tau), this.rng));
+    return { n, mode: 'follow', surprise: surprise(n) };
+  }
+
+  newProposal (p) {
+    const r = this.rng();
+    const human = this.lastHuman ? this.lastHuman.n : 2;
+    if (r < 0.5) {   // a figure: a number of hits that is possible but not the usual one
+      const opts = [1, 2, 3, 4].filter(n => n !== this.machine.base && n !== human && p[n] < 0.35);
+      if (!opts.length) return null;
+      const target = opts[Math.floor(this.rng() * opts.length)];
+      // how often the human already played it, to tell adoption from chance
+      const hum = this.seq.filter((x, i) => i % 2 === 0 && x < 5).slice(-16);
+      const rate = hum.length ? hum.filter(x => x === target).length / hum.length : 0;
+      return { type: 'figure', target, bars: 0, rate, adopted: 0, seen: 0 };
+    }
+    if (r < 0.8) return { type: 'tempo', target: -0.03, bars: 0, startP: this.P, seen: 0 };
+    const lvl = this.levelEMA();
+    return { type: 'intensity', target: lvl !== null && lvl > 0.6 ? 0.7 : 1.35, bars: 0, startLevel: lvl, seen: 0 };
+  }
+
+  levelEMA () {   // mean level of the last 4 human phrases
+    const l = this.levels.slice(-4);
+    return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+  }
+
+  // a human phrase arrived while a proposal is running: did the human take it?
+  checkProposal (phrase) {
+    const pr = this.intent.proposal;
+    if (!pr || pr.bars === 0) return;
+    pr.seen++;
+    if (pr.type === 'figure' && phrase.n === pr.target) pr.adopted++;
+    if (pr.type === 'intensity' && phrase.level !== null) (pr.during = pr.during || []).push(phrase.level);
+    if (pr.seen < (pr.type === 'tempo' ? 6 : 5)) return;
+    let accepted = false;
+    if (pr.type === 'figure') accepted = pr.adopted >= 1 && pr.adopted / pr.seen >= pr.rate + 0.2;
+    if (pr.type === 'tempo') accepted = this.P < pr.startP * 0.975;
+    if (pr.type === 'intensity' && pr.startLevel !== null && pr.during && pr.during.length >= 2) {
+      const late = pr.during.slice(-2), m = (late[0] + late[1]) / 2;
+      accepted = Math.sign(pr.target - 1) * (m - pr.startLevel) > 0.06;
+    }
+    this.intent.proposal = null;
+    this.intent.cooldown = accepted ? 3 : 8;
+    this.emit('proposal', { state: accepted ? 'accepted' : 'rejected', kind: pr.type, target: pr.target, bar: this.bar });
+  }
+
+  // turn a decision into hits: a phrase the human played with that number of hits,
+  // stretched to the human's current gap and played at the human's dynamics
+  realise (d) {
+    const n = d.n;
+    let src = d.copy && d.copy.n === n ? d.copy : null;
+    if (!src) {
+      const b = this.bank[n];
+      if (b.length) {   // recent phrases are more likely
+        let r = this.rng() * b.length * (b.length + 1) / 2, i = 0;
+        for (; i < b.length - 1; i++) { r -= i + 1; if (r < 0) break; }
+        src = b[i];
+      }
+    }
+    const gap = this.gapEMA ?? Math.min(0.13, (this.P || 1) * 0.12);
+    let hits;
+    if (src) {
+      const own = n > 1 ? src.hits[n - 1].dt / (n - 1) : gap;
+      const k = d.copy ? 1 : (own > 0.005 ? gap / own : 1);
+      hits = src.hits.map(h => ({ dt: h.dt * k, vel: h.lvl, plank: h.plank }));
+    } else {
+      hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
+    }
+    // the phrase must end before the human's next phrase is due (leave 15 % of the bar)
+    if (n > 1 && this.P) {
+      const room = (1 - this.params.timing - this.tdOffset - 0.15) * this.P, span = hits[n - 1].dt;
+      if (span > room && span > 0) { const k = Math.max(0.3, room / span); for (const h of hits) h.dt *= k; }
+    }
+    const np = Math.max(1, this.params.numPlanks);
+    return hits.map((h, i) => ({
+      dt: h.dt,
+      vel: Math.max(0.05, Math.min(1, h.vel * this.velScale)),
+      plank: h.plank === undefined || h.plank === null ? (i % 2 === 0 ? 0 : Math.min(1, np - 1)) : Math.min(h.plank, np - 1),
+    }));
+  }
+
+  // ---------------------------------------------------------------- memory files
+  exportMemory () {
+    return { app: 'Txalaparta', type: 'memory', version: 1, vom: this.vom.toJSON(),
+      fixed: Object.fromEntries(Object.entries(this.fixed).map(([k, m]) => [k, m.toJSON()])), bank: this.bank };
+  }
+
+  importMemory (d) {
+    if (!d || (d.app && d.app !== 'Txalaparta')) throw new Error('not a Txalaparta memory');
+    this.vom.load(d.vom);
+    for (const k in this.fixed) this.fixed[k].load(d.fixed && d.fixed[k]);
+    this.bank = [0, 1, 2, 3, 4].map(i => (d.bank && d.bank[i]) ? d.bank[i].slice(-30) : []);
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { Engine, MODES };
+else Object.assign((globalThis.Txala = globalThis.Txala || {}), { Engine, MODES });

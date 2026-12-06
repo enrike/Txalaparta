@@ -23,3 +23,8 @@ Decisions taken while designing the new Interactive Txalaparta. The reasoning is
 | D16 | Phrases have 1–4 hits (0 = hutsune); no grammar of named rhythms is built in. |
 | D17 | Recordings of two players, if found, will be used for statistics, pre-loaded memory, tests and maybe a neural answer mode; the engine takes event streams so they can be added later. |
 | D18 | Documentation for collaborators is written in English. |
+| D19 | The engine works on the detector's timeline; answers are played at (planned time − measured round trip). The round trip starts from a quick measurement and is then measured from the machine's own hits (median of the first five, then small steps). |
+| D20 | The tempo follower only starts when two bar intervals agree (or one is twice the other: a hutsune), and re-takes the period after two misses in a row whose intervals agree. |
+| D21 | A machine phrase is compressed if needed so that it ends before the human's next phrase is due. |
+| D22 | The machine's base figure (when it acts as txakun) is the human's most usual figure lately. |
+| D23 | Proposals (figure, tempo, intensity) last about five bars and are judged against what the human did before (figures: adopted more often than by chance; tempo: period 2.5 % shorter; intensity: mean level moved 0.06). Initiative 0 means no proposals. |

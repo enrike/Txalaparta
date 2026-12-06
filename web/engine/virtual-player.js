@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Txalaparta — a virtual human player, for trying the app without a txalaparta and for
+// tests. It plays one phrase per bar with its own style and tempo, listens to the
+// machine and, depending on its settings, follows its tempo and adopts its proposals.
+
+class VirtualPlayer {
+  constructor (opts = {}) {
+    this.rng = opts.rng || Math.random;
+    this.o = Object.assign({
+      bpm: 70,              // bars per minute
+      accel: 0,             // bpm change per minute
+      jitter: 0.008,        // s, timing imprecision of phrase starts
+      style: [0.03, 0.12, 0.65, 0.15, 0.05],   // chance of 0–4 hits
+      respond: null,        // optional (machineN) => n: a deterministic way of answering
+      improvise: 0,         // chance of playing a random number of hits
+      follow: 0,            // chance of adopting the machine's figures / intensity
+      coupling: 0,          // 0–1, how much it follows the machine's timing
+      numPlanks: 3,
+      level: 0.55,          // 0–1 loudness
+    }, opts);
+    this.style = this.o.style.slice();
+    this.P = 60 / this.o.bpm;
+    this.level = this.o.level;
+    this.next = opts.start ?? 0.5;   // start of the next phrase (real time)
+    this.lastStart = null;
+    this.starts = [];
+    this.machineN = null; this.machineRun = 0;
+  }
+
+  // plans the next phrase: {start, n, hits:[{t, amp, plank}]}; call when its start is near
+  plan () {
+    // adopted habits fade slowly back to the player's own style
+    this.style = this.style.map((v, i) => 0.95 * v + 0.05 * this.o.style[i]);
+    const o = this.o, start = this.next + (this.rng() - 0.5) * 2 * o.jitter;
+    let n;
+    if (this.rng() < o.improvise) n = Math.floor(this.rng() * 5);
+    else if (o.respond && this.machineN !== null) n = o.respond(this.machineN);
+    else n = pick(this.style, this.rng);
+    const gap = Math.min(0.13, this.P * 0.14) * (0.85 + 0.3 * this.rng());
+    const hits = [];
+    for (let i = 0; i < n; i++) {
+      const lvl = Math.max(0.05, Math.min(1, this.level + (i === 0 ? 0.12 : 0) + (this.rng() - 0.5) * 0.15));
+      hits.push({ t: start + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: Math.floor(this.rng() * o.numPlanks) });
+    }
+    this.lastStart = this.next;
+    this.starts.push(this.next); if (this.starts.length > 4) this.starts.shift();
+    this.P = 60 / Math.max(20, 60 / this.P + o.accel * this.P / 60);
+    this.next += this.P;
+    return { start, n, hits };
+  }
+
+  // the machine played a phrase of n hits starting at `start` (real time), mean velocity vel
+  hear (start, n, vel) {
+    const o = this.o;
+    // compare with the phrase of its own that this answer follows (later ones may be planned already)
+    const mine = this.starts.filter(x => x <= start).pop();
+    if (mine !== undefined && o.coupling > 0) {
+      const expected = mine + this.P / 2, d = start - expected;
+      if (Math.abs(d) < this.P * 0.25) { this.next += o.coupling * d; this.P += o.coupling * 0.5 * d; }
+    }
+    this.machineRun = n === this.machineN ? this.machineRun + 1 : 1;
+    this.machineN = n;
+    if (o.follow > 0 && n > 0) {
+      const usual = this.style.indexOf(Math.max(...this.style));
+      if (this.machineRun >= 2 && n !== usual && this.rng() < o.follow) {
+        // it settles into the new figure (its old habits fade)
+        this.style = this.style.map((v, i) => 0.3 * v + (i === n ? 0.7 : 0));
+      }
+      if (vel !== undefined && Math.abs(vel - this.level) > 0.12 && this.rng() < o.follow) this.level += 0.5 * (vel - this.level);
+    }
+  }
+}
+
+function pick (w, rng) {
+  let r = rng() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; }
+  return w.length - 1;
+}
+
+// deterministic random numbers for tests
+function seeded (seed = 1) {
+  let s = seed % 2147483647; if (s <= 0) s += 2147483646;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
+
+if (typeof module !== 'undefined') module.exports = { VirtualPlayer, seeded };
+else Object.assign((globalThis.Txala = globalThis.Txala || {}), { VirtualPlayer, seeded });

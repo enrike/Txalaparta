@@ -1,6 +1,6 @@
 # Interactive Txalaparta — new version: analysis and design
 
-Status: design agreed, implementation starting (December 2026). Decisions are logged in
+Status: design agreed; step 1 (engine with tests) done, in `web/engine/` (December 2026). Decisions are logged in
 [`DECISIONS.md`](DECISIONS.md). Comments and collaboration are welcome.
 
 ## 1. What this is
@@ -157,7 +157,19 @@ alternation of phrases.
 - A **virtual player** (synthetic phrases with the real samples) for trying the app without a
   txalaparta and for automated tests; it can be set to follow or ignore the machine's proposals.
 
-### 3.5 Plan
+### 3.5 Engine (step 1)
+
+`web/engine/` holds the engine with no audio and no UI. Tests play it against the virtual
+player in a simulated room: the machine's sound comes back through the "microphone" after the
+real round trip, and the engine starts with a 30 ms wrong latency. With ten random seeds:
+the human phrases and their number of hits are recognised (own sound ignored), the round trip
+converges to within 0.5 ms, answers land half a bar after the human phrase (median error about
+2 ms), hutsunes are found without false ones, tempo follows accelerations, the memory learns a
+player's way of answering, a following player accepts about 70 % of the proposals and a
+stubborn one about 10 %, and roles swap as described (txakun with an improvising player,
+errena with a steady one).
+
+### 3.6 Plan
 
 1. Engine without UI, with tests against the virtual player.
 2. Playable web app (top bar, circle, score, panel) with the `0salazar4` set and the virtual
