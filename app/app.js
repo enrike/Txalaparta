@@ -514,6 +514,8 @@
 <h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
 <h2>INPUT</h2><p>The line under the microphone says whether it is really delivering sound. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
 <h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
+<h2 id="hPlanks">PLANKS: your own sounds</h2><p>The machine plays recorded hits. To use your own txalaparta, put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
+<p>Record in a quiet room, mono, with your own sticks: several hits per spot, soft to loud, letting each one ring out. Cut each hit from just before the attack until it dies out, add a short fade-out, and normalise every file (the app sets the volume). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Full guide</a>.</p>
 <h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
     es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
 <p>Toca la txalaparta cerca del dispositivo: la app escucha por el micrófono y toca la parte del segundo intérprete, respondiendo medio compás después de cada una de tus frases. Aprende cómo tocas mientras tocas.</p>
@@ -526,10 +528,13 @@
 <h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
 <h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
 <h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
+<h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p>La máquina toca golpes grabados. Para usar tu propia txalaparta, pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
+<p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Guía completa (en inglés)</a>.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
   };
   function renderHelp () { $('helpIn').innerHTML = (HELP[I18N.lang] || HELP.en) + `<p><button class="btn" id="bHelpClose">OK</button></p>`; $('bHelpClose').onclick = () => $('help').classList.remove('show'); }
-  $('bHelp').onclick = () => $('help').classList.add('show');
+  $('bHelp').onclick = () => { $('help').classList.add('show'); $('help').scrollTop = 0; };
+  $('bHowTo').onclick = () => { $('help').classList.add('show'); document.getElementById('hPlanks').scrollIntoView(); };
   $('help').onclick = (e) => { if (e.target.id === 'help') $('help').classList.remove('show'); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('help').classList.remove('show'); });
 
