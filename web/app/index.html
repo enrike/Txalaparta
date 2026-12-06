@@ -156,8 +156,7 @@ input[type=range]{accent-color:var(--dark)}
       <label class="tog"><input type="checkbox" id="pHutsune" checked><span data-t="Detect hutsunes"></span></label>
     </div>
     <div class="card"><h3 data-t="MEMORY"></h3>
-      <label class="tog"><input type="checkbox" id="pLearn" checked><span data-t="Learn"></span></label>
-      <div class="row"><span class="mono" id="memInfo"></span></div>
+      <div class="row" style="justify-content:space-between;margin:0"><label class="tog"><input type="checkbox" id="pLearn" checked><span data-t="Learn"></span></label><span class="mono" id="memInfo"></span></div>
       <div class="row"><button class="btn small danger" id="bClear" data-t="Clear"></button><span class="sp" style="flex:1"></span>
         <button class="btn small" id="bExport" data-t="Export"></button><button class="btn small" id="bImport" data-t="Import"></button>
         <input type="file" id="fImport" accept=".json,application/json" hidden></div>
