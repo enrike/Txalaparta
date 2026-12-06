@@ -1,5 +1,7 @@
 # Recording your own txalaparta sounds
 
+*(Versión en castellano: [SAMPLES.es.md](SAMPLES.es.md))*
+
 The machine plays recorded hits of a real txalaparta. The app comes with one set
 (`0salazar4`), but it sounds much better with your own txalaparta. Until the app can record
 and cut the sounds by itself (step 3 of the plan), this is how to prepare a set by hand and
