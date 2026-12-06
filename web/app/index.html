@@ -36,11 +36,12 @@ input[type=range]{accent-color:var(--dark)}
 body.nopanel #side{display:none}
 @media(max-width:760px){#wrap{flex-direction:column;overflow-y:auto}#side{width:auto;border-left:0;border-top:1px solid var(--border);overflow:visible}#main{flex:none}}
 /* status + circle */
-#stage{display:flex;gap:12px;flex:0.8;min-height:210px}
-#circleBox{position:relative;flex:1;min-width:220px}
+#stage{display:flex;gap:14px;flex:none;align-items:stretch}
+#circleBox{position:relative;flex:none;width:150px;height:150px}
 #circle{position:absolute;inset:0;width:100%;height:100%}
-#status{width:240px;display:flex;flex-direction:column;gap:8px}
-@media(max-width:560px){#stage{flex:none;flex-direction:column}#circleBox{flex:none;height:280px}#status{width:auto}#scoreBox{flex:none;height:260px}}
+#status{flex:1;display:flex;flex-direction:column;gap:8px;justify-content:center;max-width:560px}
+.stats{display:flex;gap:20px;flex-wrap:wrap}
+@media(max-width:560px){#circleBox{width:112px;height:112px}.stats{gap:10px}.big{font-size:20px}#scoreBox{flex:none;height:300px}}
 .big{font:600 26px/1.1 var(--mono)}
 .stat{display:flex;align-items:baseline;gap:6px}.stat span{color:var(--muted)}
 .lights{display:flex;gap:6px}.light{flex:1;text-align:center;padding:8px 0;border-radius:5px;background:var(--lb);color:var(--muted);font-weight:600;font-size:12px;transition:background .08s}
@@ -51,7 +52,7 @@ body.nopanel #side{display:none}
 #machine .what{margin-top:4px;font-size:14px}
 #machine .prop{margin-top:4px;color:var(--violet)}
 /* score */
-#scoreBox{flex:1.4;min-height:220px;display:flex;flex-direction:column;border:1px solid var(--lb);border-radius:6px}
+#scoreBox{flex:1;min-height:220px;display:flex;flex-direction:column;border:1px solid var(--lb);border-radius:6px}
 #scoreBar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--sep);flex-wrap:wrap}
 #scoreBar label{display:flex;gap:4px;align-items:center;color:var(--ink2)}
 #scoreWrap{position:relative;flex:1;min-height:150px}#score{position:absolute;inset:0;width:100%;height:100%}
@@ -65,7 +66,6 @@ body.nopanel #side{display:none}
 .sl label{color:var(--ink2)}.sl output{font:11.5px var(--mono);text-align:right;color:var(--ink2)}
 .tog{display:flex;align-items:center;gap:6px;margin:5px 0;cursor:pointer;color:var(--ink2)}
 .muted{color:var(--muted)}.ok{color:var(--green)}.warn{color:var(--rose)}.mono{font-family:var(--mono)}
-#scope{width:100%;height:60px;display:block;border:1px solid var(--sep);border-radius:4px}
 /* toasts, help, start */
 #toasts{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;z-index:20;pointer-events:none}
 .toast{background:var(--darker);color:#fff;padding:8px 14px;border-radius:6px;box-shadow:0 4px 14px #0003;max-width:86vw}
@@ -102,9 +102,9 @@ body.nopanel #side{display:none}
     <div id="stage">
       <div id="circleBox"><canvas id="circle"></canvas></div>
       <div id="status">
-        <div class="stat"><b class="big" id="sBar">0</b><span data-t="bar"></span></div>
+        <div class="stats"><div class="stat"><b class="big" id="sBar">0</b><span data-t="bar"></span></div>
         <div class="stat"><b class="big" id="sTempo">–</b><span data-t="bars/min"></span></div>
-        <div class="stat"><b class="big" id="sHits">–</b><span data-t="hits"></span></div>
+        <div class="stat"><b class="big" id="sHits">–</b><span data-t="hits"></span></div></div>
         <div class="lights"><div class="light hit" id="lHit" data-t="HIT"></div><div class="light phr" id="lPhr" data-t="PHRASE"></div><div class="light hut" id="lHut" data-t="HUTSUNE"></div></div>
         <div id="machine"><span class="muted" data-t="Machine"></span> <span class="role" id="mRole">–</span>
           <div class="what" id="mWhat"></div><div class="prop" id="mProp"></div></div>
@@ -139,7 +139,6 @@ body.nopanel #side{display:none}
     <div class="card"><h3 data-t="INPUT"></h3>
       <div class="row"><label data-t="Microphone"></label><select id="pDev"><option value="">default</option></select></div>
       <div id="micInfo" class="muted" style="font-size:11.5px;margin:2px 0 4px"></div>
-      <canvas id="scope"></canvas>
       <div class="sl"><label data-t="Threshold"></label><input type="range" id="pDelta" min="0.01" max="0.15" step="0.005" value="0.03"><output id="oDelta"></output></div>
       <div class="sl"><label data-t="Min. level"></label><input type="range" id="pFloor" min="-75" max="-20" step="1" value="-50"><output id="oFloor"></output></div>
       <div class="sl"><label data-t="Round trip"></label><input type="range" id="pRT" min="0" max="0.4" step="0.001" value="0.12"><output id="oRT"></output></div>

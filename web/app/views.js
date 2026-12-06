@@ -20,7 +20,7 @@
   function drawCircle (cv, m) {
     const { g, w, h } = fit(cv);
     g.clearRect(0, 0, w, h);
-    const cx = w / 2, cy = h / 2, R = Math.max(30, Math.min(w, h) / 2 - 18);
+    const cx = w / 2, cy = h / 2, R = Math.max(24, Math.min(w, h) / 2 - 8), k = Math.min(1, R / 120);
     g.lineWidth = 1; g.strokeStyle = C.lb;
     g.beginPath(); g.arc(cx, cy, R, 0, 2 * Math.PI); g.stroke();
     g.strokeStyle = C.grid;
@@ -30,8 +30,8 @@
     }
     const P = m.P, ref = m.barStart;
     if (!P || ref === null || ref === undefined) {
-      g.fillStyle = C.faint; g.font = '13px system-ui'; g.textAlign = 'center';
-      g.fillText(m.waitText || '', cx, cy + 4);
+      g.fillStyle = C.faint; g.font = '20px system-ui'; g.textAlign = 'center';
+      g.fillText('…', cx, cy + 4);
       return;
     }
     const ang = (t) => ((t - ref) / P) * 2 * Math.PI - Math.PI / 2;
@@ -42,17 +42,18 @@
       const a = ang(e.t);
       g.globalAlpha = Math.max(0.1, 1 - age);
       g.fillStyle = col;
-      g.beginPath(); g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, radius(e.amp), 0, 2 * Math.PI); g.fill();
+      g.beginPath(); g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, Math.max(2.5, radius(e.amp) * k), 0, 2 * Math.PI); g.fill();
     };
     for (const e of m.human) if (e.t > since) dot(e, C.human, R);
-    for (const e of m.machine) if (e.t > since && e.t < m.now + 0.02) dot(e, C.machine, R - 16);
+    for (const e of m.machine) if (e.t > since && e.t < m.now + 0.02) dot(e, C.machine, R - 14 * k);
     g.globalAlpha = 1;
     // hand
     const a = ang(m.now);
     g.strokeStyle = C.ink; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 26), cy + Math.sin(a) * (R - 26)); g.stroke();
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R - 26 * k), cy + Math.sin(a) * (R - 26 * k)); g.stroke();
     g.fillStyle = C.ink; g.beginPath(); g.arc(cx, cy, 3, 0, 2 * Math.PI); g.fill();
     // labels
+    if (R < 90) return;
     g.font = '11px system-ui'; g.textAlign = 'center'; g.fillStyle = C.human;
     g.fillText(m.labels.human, cx, cy - R - 6 < 10 ? 10 : cy - R - 6);
     g.fillStyle = C.machine; g.fillText(m.labels.machine, cx, Math.min(h - 3, cy + R + 14));
@@ -143,28 +144,5 @@
     }
   }
 
-  // ---------------------------------------------------------------- input scope
-  function drawScope (cv, env, onsets, now, floorDb) {
-    const { g, w, h } = fit(cv);
-    g.clearRect(0, 0, w, h);
-    const span = 4, t0 = now - span, X = (t) => (t - t0) / span * w;
-    const Y = (db) => h - Math.max(0, Math.min(1, (db + 80) / 80)) * h;
-    g.strokeStyle = C.lb; g.setLineDash([3, 3]);
-    g.beginPath(); g.moveTo(0, Y(floorDb) + 0.5); g.lineTo(w, Y(floorDb) + 0.5); g.stroke(); g.setLineDash([]);
-    g.strokeStyle = C.muted; g.lineWidth = 1; g.beginPath();
-    let first = true;
-    for (const [t, p] of env) {
-      if (t < t0) continue;
-      const x = X(t), y = Y(20 * Math.log10(p + 1e-9));
-      if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y);
-    }
-    g.stroke();
-    for (const o of onsets) {
-      if (o.t < t0) continue;
-      g.fillStyle = o.own ? C.machine : C.human;
-      g.fillRect(Math.round(X(o.t)), 0, 2, h);
-    }
-  }
-
-  globalThis.TxalaViews = { drawCircle, drawScore, drawScope };
+  globalThis.TxalaViews = { drawCircle, drawScore };
 })();

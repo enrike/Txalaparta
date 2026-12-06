@@ -8,7 +8,7 @@
   'use strict';
   const VERSION = '0.1.0';
   const { Engine, SampleChooser, groupSampleNames, layoutOf, VirtualPlayer } = globalThis.Txala;
-  const { drawCircle, drawScore, drawScope } = globalThis.TxalaViews;
+  const { drawCircle, drawScore } = globalThis.TxalaViews;
   const t = (s) => I18N.t(s);
   const $ = (id) => document.getElementById(id);
   const EMBED = globalThis.TXALA_EMBED || null;   // single-file build: worklet and sounds inside the page
@@ -35,10 +35,10 @@
 
   // ---------------------------------------------------------------- model for the views
   const M = { human: [], machine: [], phrases: [], hutsunes: [], groups: { human: [], machine: [] },
-    env: [], onsets: [], P: null, barStart: null };
+    env: [], P: null, barStart: null };
   function trim (now) {
     const old = now - 120;
-    for (const k of ['human', 'machine', 'phrases', 'onsets']) while (M[k].length && M[k][0].t < old) M[k].shift();
+    for (const k of ['human', 'machine', 'phrases']) while (M[k].length && M[k][0].t < old) M[k].shift();
     while (M.hutsunes.length && M.hutsunes[0] < old) M.hutsunes.shift();
     for (const k of ['human', 'machine']) while (M.groups[k].length && M.groups[k][0].t1 < old) M.groups[k].shift();
     const cut = now - 40; while (M.env.length && M.env[0][0] < cut) M.env.shift();
@@ -88,7 +88,6 @@
       case 'hit':
         M.human.push({ t: e.t, amp: e.amp, lvl: eng.norm(e.amp), plank: e.plank, bar: e.bar });
         if (curGroup) curGroup.t1 = e.t;
-        markOnset(e.t, false);
         $('sHits').textContent = e.n; flash('lHit', 90);
         break;
       case 'phraseEnd':
@@ -99,7 +98,6 @@
         $('sBar').textContent = e.bar; $('sHits').textContent = '0';
         flash('lHut', 400);
         break;
-      case 'own': markOnset(e.t, true); break;
       case 'latency':
         S.roundTrip = e.roundTrip; $('pRT').value = e.roundTrip; showRT(); save();
         break;
@@ -111,10 +109,6 @@
         toast(t('Silence: tempo reset'));
         break;
     }
-  }
-  function markOnset (time, own) {
-    for (let i = M.onsets.length - 1; i >= 0 && i > M.onsets.length - 6; i--) if (Math.abs(M.onsets[i].t - time) < 0.002) { M.onsets[i].own = own; return; }
-    M.onsets.push({ t: time, own });
   }
   const flashTimers = {};
   function flash (id, ms) {
@@ -280,7 +274,6 @@
     } else if (m.type === 'onset') {
       if (measuring) { measuring.onset(m.t); return; }
       if (!S.listen || !eng) return;
-      M.onsets.push({ t: m.t, own: false });
       eng.hit({ t: m.t, amp: m.amp, plank: undefined });
     }
   }
@@ -478,7 +471,7 @@
   $('bReset').onclick = () => {
     if (!eng) return;
     eng.reset(); machineBars.clear();
-    for (const k of ['human', 'machine', 'phrases', 'hutsunes', 'onsets']) M[k].length = 0;
+    for (const k of ['human', 'machine', 'phrases', 'hutsunes']) M[k].length = 0;
     M.groups.human.length = 0; M.groups.machine.length = 0; M.P = null; M.barStart = null;
     $('sBar').textContent = '0'; $('sTempo').textContent = '–'; $('sHits').textContent = '–';
     $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
@@ -507,11 +500,11 @@
 <h2>Getting started</h2><ol><li>Do not use headphones: the app plays through the speaker, loud enough for you to hear it over the txalaparta.</li>
 <li>Press <b>Measure</b> (INPUT) once, in silence: it plays eight hits and measures the delay from the speaker back to the microphone. It keeps measuring by itself while you play (<i>Auto latency</i>).</li>
 <li>Play steady phrases (for example two hits per phrase). After two bars the machine starts answering.</li></ol>
-<h2>What you see</h2><p>The <b>circle</b> is one bar: your hits (red) at the top, the machine's (blue) at the bottom, the hand is now. The <b>score</b> shows the last seconds; boxes are phrases, green rings are hutsunes (empty phrases), violet labels are the machine's proposals (✓ accepted, ✗ rejected).</p>
+<h2>What you see</h2><p>The small <b>circle</b> is one bar: your hits (red) at the top, the machine's (blue) at the bottom, the hand is now. The <b>score</b> shows the last seconds: your hits on top (red), the machine's below (blue); the height of a hit is how loud it was. Boxes are phrases, green rings are hutsunes (empty phrases), violet labels are the machine's proposals (✓ accepted, ✗ rejected). Behind them, in grey, is what the microphone hears (it hears the machine too); the dashed lines are the <b>Min. level</b>.</p>
 <p><b>Machine</b> shows its role (<i>txakun</i> keeps the base, <i>errena</i> varies) and what it is doing: following you, keeping the base when you improvise, or proposing a figure, a faster tempo or another intensity. If you take up a proposal it counts as accepted.</p>
 <h2>ANSWER</h2><p><b>Intention</b> is the new behaviour; <b>Initiative</b> goes from only following (0) to leading (1). <b>Imitation</b> repeats your last phrase; the <b>Memory</b> modes are the Markov chains of the old version. <b>Timing</b> is where the answer starts within the bar.</p>
 <h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
-<h2>INPUT</h2><p>The line shows the microphone level; red marks are your hits, blue marks are the machine's own hits, which it ignores. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
+<h2>INPUT</h2><p>The line under the microphone says whether it is really delivering sound. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
 <h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
 <h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
     es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
@@ -519,11 +512,11 @@
 <h2>Para empezar</h2><ol><li>Sin auriculares: la app suena por el altavoz, lo bastante fuerte para oírla por encima de la txalaparta.</li>
 <li>Pulsa <b>Medir</b> (ENTRADA) una vez, en silencio: toca ocho golpes y mide el retraso del altavoz al micrófono. Mientras tocas sigue midiéndolo sola (<i>Latencia automática</i>).</li>
 <li>Toca frases estables (por ejemplo dos golpes por frase). A los dos compases la máquina empieza a responder.</li></ol>
-<h2>Qué se ve</h2><p>El <b>círculo</b> es un compás: tus golpes (rojo) arriba, los de la máquina (azul) abajo; la aguja es el ahora. La <b>partitura</b> muestra los últimos segundos; las cajas son frases, los anillos verdes son hutsunes (frases vacías) y las etiquetas violetas las propuestas de la máquina (✓ aceptada, ✗ rechazada).</p>
+<h2>Qué se ve</h2><p>El <b>círculo</b> pequeño es un compás: tus golpes (rojo) arriba, los de la máquina (azul) abajo; la aguja es el ahora. La <b>partitura</b> muestra los últimos segundos: tus golpes arriba (rojo) y los de la máquina abajo (azul); la altura de cada golpe es su volumen. Las cajas son frases, los anillos verdes son hutsunes (frases vacías) y las etiquetas violetas las propuestas de la máquina (✓ aceptada, ✗ rechazada). Detrás, en gris, está lo que oye el micrófono (que también oye a la máquina); las líneas discontinuas son el <b>Nivel mínimo</b>.</p>
 <p><b>Máquina</b> muestra su papel (<i>txakun</i> mantiene la base, <i>errena</i> varía) y qué está haciendo: seguirte, mantener la base cuando improvisas o proponer una figura, un tempo más rápido u otra intensidad. Si recoges una propuesta cuenta como aceptada.</p>
 <h2>RESPUESTA</h2><p><b>Intención</b> es el comportamiento nuevo; <b>Iniciativa</b> va de solo seguir (0) a llevar la iniciativa (1). <b>Imitación</b> repite tu última frase; los modos <b>Memoria</b> son las cadenas de Markov de la versión antigua. <b>Momento</b> es dónde empieza la respuesta dentro del compás.</p>
 <h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
-<h2>ENTRADA</h2><p>La línea es el nivel del micrófono; las marcas rojas son tus golpes y las azules los de la propia máquina, que ignora. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
+<h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
 <h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
   };
@@ -546,11 +539,9 @@
     $('mOut').style.width = meterW(peakOf(anOut, abuf));
     if (eng.P) M.P = eng.P;
     const labels = { human: t('human'), machine: t('machine') };
-    drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels,
-      waitText: S.listen ? t('waiting for the tempo…') : t('listening off') });
+    drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels });
     drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups, env: M.env },
       { zoom: S.scZoom, groups: S.scGroups, audio: S.scAudio, floorDb: S.floorDb, numPlanks, labels });
-    drawScope($('scope'), M.env, M.onsets, now, S.floorDb);
     if (++frames % 60 === 0) micStatus();
   }
   let frames = 0;
