@@ -31,3 +31,6 @@ Decisions taken while designing the new Interactive Txalaparta. The reasoning is
 | D24 | The tempo follower re-takes the period when three real intervals between phrase starts agree with each other but not with it. Twice the period is accepted as "a hutsune every other bar" only below 100 bars/min; faster than that it is taken as a period that is half the real one. |
 | D25 | Rec WAV records stereo: microphone left, machine right (useful later for two-player event logs). |
 | D26 | In the score the height of a hit is its level (0–1, relative to the player's range), as in the original. Until plank recognition exists (step 3) the machine alternates planks; planks will be shown in another way (e.g. shade). |
+| D27 | Calibration records each plank in turn (about ten hits, soft to loud); the hits become the samples (up to six levels, one zone) and the examples for plank recognition. Zones are not recorded by the app (sets with zones can still be prepared by hand). |
+| D28 | Plank recognition: band-energy fingerprint of the first 40 ms, level-independent, nearest neighbours with confidence. The default set does not recognise planks. |
+| D29 | The recorded set is kept in the browser (IndexedDB) and exported as a ZIP folder of WAVs plus `planks.json`; sessions (step 4) will include it. |

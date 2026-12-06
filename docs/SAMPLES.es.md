@@ -3,9 +3,14 @@
 *(English version: [SAMPLES.md](SAMPLES.md))*
 
 La máquina toca golpes grabados de una txalaparta de verdad. La app trae un juego de sonidos
-(`0salazar4`), pero suena mucho mejor con tu propia txalaparta. Hasta que la app pueda grabar
-y cortar los sonidos ella sola (paso 3 del plan), así se prepara un juego a mano para
-cargarlo con **TABLAS → Cargar carpeta…**.
+(`0salazar4`), pero suena mucho mejor con tu propia txalaparta.
+
+Lo más fácil es **TABLAS → Grabar mi txalaparta…** en la app: golpea cada tabla unas diez
+veces, de suave a fuerte, y la app corta los golpes, los usa y aprende a reconocer tus tablas.
+**Descargar (.zip)** guarda ese juego como una carpeta que puedes volver a cargar o editar.
+
+Esta guía sirve para preparar un juego a mano (por ejemplo con varias zonas por tabla, o a
+partir de grabaciones mejores) y cargarlo con **TABLAS → Cargar carpeta…**.
 
 ## Qué es un juego de sonidos
 
@@ -31,6 +36,8 @@ tabla 2, zona 1, cuarto nivel.
   golpe está en dos formatos, se usa el WAV.
 - Los juegos hechos con la versión de SuperCollider (su "grabador de tablas") usan los mismos
   nombres y se cargan tal cual.
+- Un `planks.json` en la carpeta (lo escribe *Descargar (.zip)*) guarda los ejemplos para
+  reconocer las tablas. Sin él, se usan los propios sonidos como ejemplos.
 
 ## Cómo usa la app los archivos
 
@@ -79,7 +86,7 @@ sitio), pero ocupa espacio; las colas largas hacen que las frases de la máquina
    tablas y sonidos ha encontrado.
 3. Pon en marcha el intérprete virtual o toca: la máquina responde ya con tus sonidos.
 
-Por ahora el juego no se recuerda al recargar la página; las sesiones (paso 4) lo guardarán.
+Por ahora un juego cargado de una carpeta no se recuerda al recargar la página (uno grabado en la app sí); las sesiones (paso 4) lo guardarán.
 
 ## Archivos más pequeños para la web
 

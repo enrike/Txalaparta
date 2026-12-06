@@ -1,6 +1,6 @@
 # Interactive Txalaparta — new version: analysis and design
 
-Status: design agreed; step 1 (engine with tests) and step 2 (playable web app, `web/app/`) done (December 2026). Decisions are logged in
+Status: design agreed; steps 1 (engine with tests), 2 (playable web app, `web/app/`) and 3 (calibration and plank recognition) done (December 2026). Decisions are logged in
 [`DECISIONS.md`](DECISIONS.md). Comments and collaboration are welcome.
 
 ## 1. What this is
@@ -183,7 +183,35 @@ alive through false hutsunes (each one moves the prediction a whole bar). The te
 now also re-takes the period when three real intervals in a row agree with each other but not
 with it (D24).
 
-### 3.7 Plan
+### 3.7 Calibration and plank recognition (step 3)
+
+**Record my txalaparta** (PLANKS card) records each plank in turn: the player hits it about
+ten times, soft to loud, and the take stops by itself after 12 hits. The detector records the
+raw input with the frame of its first sample, so each detected hit is cut out of the
+recording (from 3 ms before the attack until it has decayed by 45 dB or the next hit comes,
+30 ms fade-out, normalised to −1 dB). Up to six hits per plank, spread from the softest to the
+loudest, become its levels (`plankP0L`).
+
+Every hit the detector reports carries a **fingerprint**: log energy in 36 log-spaced bands
+(120 Hz–8 kHz) over the first ~40 ms after the attack, minus its mean, so it does not depend on
+loudness (`HitFeatures`, in the worklet). The calibration hits are the examples of a
+nearest-neighbour classifier (`engine/planks.js`, k = 3, with a confidence value); while
+playing, each hit is given the nearest plank. The engine already keeps planks in its phrases,
+so the machine answers with the planks the human uses, and the score shows one shade per
+plank.
+
+Offline test (`web/test/plank-test.js`, real samples, simulated calibration of 8 hits per
+plank, then phrases on any plank, zone and level): 90–96 % of hits right with 3 planks
+(89–93 % with noise and reverb), 93–96 % with 6 planks; hits with a confidence above 0.2
+(50–90 % of them) are right 99–100 % of the time. In the browser, three planks recorded from
+the default samples played into the detector: 12 test hits out of 12 right.
+
+The recorded set is kept in the browser (IndexedDB) and can be downloaded as a ZIP: one
+folder with the WAV files and `planks.json` (the examples). Loading a folder uses its
+`planks.json`, or otherwise the samples themselves as examples. The default set has no plank
+recognition (it is not the player's txalaparta).
+
+### 3.8 Plan
 
 1. Engine without UI, with tests against the virtual player.
 2. Playable web app (top bar, circle, score, panel) with the `0salazar4` set and the virtual

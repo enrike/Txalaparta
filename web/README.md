@@ -5,10 +5,13 @@ Plain JavaScript, no build step and no dependencies.
 
 - `engine/` — the interactive engine, with no audio and no UI: phrases, tempo follower,
   hutsunes, the machine's own sound and latency, memories, intention layer, sample choice,
+  plank recognition (`planks.js`), calibration helpers (`calib.js`: cutting hits, WAV, ZIP)
   and a virtual player. Runs in browsers and in Node.
-- `audio/` — the AudioWorklet processors: hit detector and stereo recorder.
+- `audio/` — the AudioWorklet processors: hit detector (with the hit fingerprint used to
+  recognise planks) and stereo recorder.
 - `app/` — the app (`index.html`): top bar, circle, score and side panel; `app.js` wires the
-  audio graph to the engine, `views.js` draws, `i18n.js` holds the translations.
+  audio graph to the engine, `views.js` draws, `calibrate.js` is the plank recording,
+  `i18n.js` holds the translations.
 - `sounds/0salazar4/` — the default sample set (`plankPZL.wav`; `index.json` lists the files);
   `sounds/0salazar4-mp3/` is the MP3 copy the web loads (`make-mp3.sh`). How to record your own
   set: [`../docs/SAMPLES.md`](../docs/SAMPLES.md).
@@ -38,6 +41,7 @@ the detector, so the app can be tried without a txalaparta or a microphone.
 ```bash
 node web/engine/test/engine-test.js     # engine against the virtual player in a simulated room
 node web/test/detector-test.js          # hit detector on synthetic phrases from the real samples
+node web/test/plank-test.js             # calibration cuts and plank recognition
 ```
 
 `SEED_OFFSET=<n>` runs the engine tests with other random seeds.

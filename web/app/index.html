@@ -71,6 +71,13 @@ input[type=range]{accent-color:var(--dark)}
 #help .in{max-width:720px;margin:0 auto;background:#fff;border-radius:8px;padding:20px 24px;line-height:1.55;font-size:14px}
 #help h2{margin:16px 0 4px;font-size:15px}#help h1{margin:0;font-size:20px}
 #help.show{display:block}
+#calib{position:fixed;inset:0;background:#0f172acc;display:none;z-index:30;padding:4vh 3vw;overflow:auto}#calib.show{display:block}
+#calib .in{max-width:620px;margin:0 auto;background:#fff;border-radius:8px;padding:18px 20px;font-size:14px;line-height:1.5}
+#calib h1{margin:0 0 6px;font-size:19px}
+.calrow{display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--lb);border-radius:6px;margin:6px 0;transition:background .1s}
+.calrow>b{width:64px}.calrow.hit{background:#dcfce7}.calst{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.calbars{display:inline-flex;align-items:flex-end;gap:2px;height:14px}.calbars i{width:4px;background:var(--faint);border-radius:1px}
+.caltest{font:600 16px var(--mono)}
 #start{position:fixed;inset:0;background:#ffffffee;display:flex;align-items:center;justify-content:center;z-index:25;flex-direction:column;gap:12px;text-align:center;padding:20px}
 #start .btn{font-size:17px;padding:10px 26px}
 #start.hide{display:none}
@@ -156,7 +163,9 @@ input[type=range]{accent-color:var(--dark)}
     </div>
     <div class="card"><h3 data-t="PLANKS"></h3>
       <div class="row"><span id="setInfo" class="mono"></span></div>
-      <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
+      <div class="row"><span id="recInfo" class="muted"></span></div>
+      <div class="row"><button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
+      <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bDefault" data-t="Default sounds"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
     <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
@@ -170,6 +179,7 @@ input[type=range]{accent-color:var(--dark)}
 
 <div id="start"><div style="font-size:22px;font-weight:700">Txalaparta</div><div class="muted">ixi audio</div><button class="btn dark" id="bStart" data-t="Start audio"></button><div class="muted" id="startMsg"></div></div>
 <div id="help"><div class="in" id="helpIn"></div></div>
+<div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
 <script src="i18n.js"></script>
@@ -178,7 +188,11 @@ input[type=range]{accent-color:var(--dark)}
 <script src="../engine/samples.js"></script>
 <script src="../engine/virtual-player.js"></script>
 <script src="../engine/engine.js"></script>
+<script src="../engine/planks.js"></script>
+<script src="../engine/calib.js"></script>
+<script src="../audio/detector-worklet.js"></script>
 <script src="views.js"></script>
+<script src="calibrate.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

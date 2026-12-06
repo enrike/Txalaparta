@@ -3,9 +3,14 @@
 *(Versión en castellano: [SAMPLES.es.md](SAMPLES.es.md))*
 
 The machine plays recorded hits of a real txalaparta. The app comes with one set
-(`0salazar4`), but it sounds much better with your own txalaparta. Until the app can record
-and cut the sounds by itself (step 3 of the plan), this is how to prepare a set by hand and
-load it with **PLANKS → Load folder…**.
+(`0salazar4`), but it sounds much better with your own txalaparta.
+
+The easy way is **PLANKS → Record my txalaparta…** in the app: hit each plank about ten
+times, soft to loud, and the app cuts the hits, uses them and learns to recognise your planks.
+**Download (.zip)** saves that set as a folder you can load again or edit.
+
+This guide is for preparing a set by hand (for example with several zones per plank, or
+from better recordings) and loading it with **PLANKS → Load folder…**.
 
 ## What a set is
 
@@ -30,6 +35,8 @@ fourth level.
   is in two formats, the WAV is used.
 - Sets made with the SuperCollider version (its "plank set recorder") use the same names and
   load as they are.
+- A `planks.json` in the folder (written by *Download (.zip)*) holds the examples for plank
+  recognition. Without it, the samples themselves are used as examples.
 
 ## How the app uses the files
 
@@ -76,7 +83,7 @@ schedules it), but it wastes space; long tails make the machine's phrases blur.
    planks and sounds found.
 3. Start the virtual player or play: the machine now answers with your sounds.
 
-The set is not kept when the page is reloaded yet; sessions (step 4) will remember it.
+A set loaded from a folder is not kept when the page is reloaded yet (a set recorded in the app is); sessions (step 4) will remember it.
 
 ## Smaller files for the web
 

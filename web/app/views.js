@@ -12,6 +12,9 @@
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
     return { g, w: r.width, h: r.height };
   }
+  // one shade per plank (plank 0 = the base colour)
+  const SHADES = { human: ['#be123c', '#f472b6', '#ea580c', '#7f1d1d', '#f59e0b', '#a21caf'],
+    machine: ['#2563eb', '#38bdf8', '#0d9488', '#1e3a8a', '#818cf8', '#0891b2'] };
   const radius = (amp) => 3 + 7 * Math.max(0, Math.min(1, (20 * Math.log10(amp + 1e-9) + 50) / 44));
 
   // ---------------------------------------------------------------- circle
@@ -111,8 +114,8 @@
           if (ph.label) { g.fillStyle = C.prop; g.font = '10px system-ui'; g.fillText(ph.label, x0 + 2, L.y0 + 12); }
         }
       }
-      g.fillStyle = L.col;
       for (const e of m[L.key]) {
+        g.fillStyle = e.plank === undefined || e.plank === null ? L.col : SHADES[L.key][e.plank % 6];
         if (e.t < t0 - 1 || e.t > t1) continue;
         g.globalAlpha = e.t > m.now ? 0.35 : 1;   // planned but not yet heard
         const x = X(e.t), y = yOf(e);
