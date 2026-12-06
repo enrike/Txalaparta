@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Txalaparta — choosing the sample for a hit.
-// A sample set is indexed [plank][zone][level]: files plankPZL.wav (plank, zone along the
+// A sample set is indexed [plank][zone][level]: files plankPZL.wav/.mp3/… (plank, zone along the
 // plank, level from soft to loud). Fixes of the old version: zones with gaps are handled
 // (old bug #3) and a plank without samples falls back to the nearest one (old bug #4).
 { // block scope: in the browser these files share one global scope
@@ -43,26 +43,36 @@ class SampleChooser {
   }
 }
 
-// groups file names like plank132.wav into files[plank][zone] = [names sorted soft → loud]
-// (gaps in the level numbers are allowed: the level is the position in that list)
+// audio formats browsers decode; when one sample comes in several, the first one here wins
+const SAMPLE_EXT = ['wav', 'flac', 'mp3', 'ogg', 'opus', 'm4a', 'aac'];
+const SAMPLE_RE = new RegExp('plank(\\d)(\\d)(\\d)\\.(' + SAMPLE_EXT.join('|') + ')$', 'i');
+const isSampleName = (n) => SAMPLE_RE.test(n);
+
+// groups file names like plank132.wav (or .mp3, …) into files[plank][zone] = [names sorted
+// soft → loud] (gaps in the level numbers are allowed: the level is the position in that list)
 function groupSampleNames (names) {
-  const files = [];
+  const best = new Map();   // "132" → [name, rank of its format]
   for (const n of names) {
-    const m = /plank(\d)(\d)(\d)\.wav$/i.exec(n);
+    const m = SAMPLE_RE.exec(n);
     if (!m) continue;
-    const [p, z] = [+m[1], +m[2]];
+    const key = m[1] + m[2] + m[3], rank = SAMPLE_EXT.indexOf(m[4].toLowerCase());
+    if (!best.has(key) || rank < best.get(key)[1]) best.set(key, [n, rank]);
+  }
+  const files = [];
+  for (const key of [...best.keys()].sort()) {
+    const [p, z] = [+key[0], +key[1]];
     files[p] = files[p] || [];
-    (files[p][z] = files[p][z] || []).push(n);
+    (files[p][z] = files[p][z] || []).push(best.get(key)[0]);
   }
   for (let p = 0; p < files.length; p++) {
     files[p] = files[p] || [];
-    for (let z = 0; z < files[p].length; z++) (files[p][z] = files[p][z] || []).sort();
+    for (let z = 0; z < files[p].length; z++) files[p][z] = files[p][z] || [];
   }
   return files;
 }
 
 const layoutOf = (files) => files.map(zones => zones.map(list => list.length));
 
-if (typeof module !== 'undefined') module.exports = { SampleChooser, groupSampleNames, layoutOf };
-else Object.assign((globalThis.Txala = globalThis.Txala || {}), { SampleChooser, groupSampleNames, layoutOf });
+if (typeof module !== 'undefined') module.exports = { SampleChooser, groupSampleNames, layoutOf, isSampleName };
+else Object.assign((globalThis.Txala = globalThis.Txala || {}), { SampleChooser, groupSampleNames, layoutOf, isSampleName });
 }

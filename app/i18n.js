@@ -31,10 +31,10 @@
     'Microphone not available': 'Micrófono no disponible',
     'Memory cleared': 'Memoria borrada', 'Memory exported': 'Memoria exportada', 'Memory imported': 'Memoria importada',
     'Not a Txalaparta memory file': 'No es un archivo de memoria de Txalaparta',
-    'Sample set loaded': 'Juego de sonidos cargado', 'No plankPZL.wav files in that folder': 'No hay archivos plankPZL.wav en esa carpeta',
+    'Sample set loaded': 'Juego de sonidos cargado', 'No plankPZL sound files (.wav, .mp3…) in that folder': 'No hay archivos de sonido plankPZL (.wav, .mp3…) en esa carpeta',
     'Recording saved': 'Grabación guardada', 'Start audio': 'Activar audio',
     'Silence: tempo reset': 'Silencio: tempo reiniciado',
-    'Proposal': 'Propuesta',
+    'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
   };

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   const VERSION = '0.1.0';
-  const { Engine, SampleChooser, groupSampleNames, layoutOf, VirtualPlayer } = globalThis.Txala;
+  const { Engine, SampleChooser, groupSampleNames, layoutOf, isSampleName, VirtualPlayer } = globalThis.Txala;
   const { drawCircle, drawScore } = globalThis.TxalaViews;
   const t = (s) => I18N.t(s);
   const $ = (id) => document.getElementById(id);
@@ -23,7 +23,7 @@
     mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,
     delta: 0.03, floorDb: -50, roundTrip: 0.12, selfFilter: true, autoLatency: true,
     vBpm: 70, vStyle: 'varied', vFollow: 0.6, vDirect: false, device: '', vol: 1,
-    scGroups: true, scAudio: true, scZoom: 6, panel: true, listen: true, answer: true,
+    scGroups: true, scAudio: true, scZoom: 6, listen: true, answer: true,
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
 
@@ -163,8 +163,9 @@
     inputBus.connect(merge, 0, 0); master.connect(merge, 0, 1);
     rec.port.onmessage = onRec;
     sendDetParams();
-    await loadDefaultSet();
     makeEngine();
+    // the sounds may still be downloading: listening starts now, the machine plays once they are in
+    loadDefaultSet().catch(e => toast(t('Could not load the sounds') + ': ' + (e.message || e), 6000));
     if (!directMode()) await openMic(S.device).catch(micError);
     await ctx.resume();
     setInterval(tick, 10);
@@ -231,33 +232,41 @@
   async function decodeSet (names, getBytes) {
     const files = groupSampleNames(names);
     if (!files.length) throw new Error('empty');
-    const out = [];
-    for (let p = 0; p < files.length; p++) {
-      out[p] = [];
-      for (let z = 0; z < files[p].length; z++) {
-        out[p][z] = [];
-        for (const n of files[p][z]) out[p][z].push(await ctx.decodeAudioData(await getBytes(n)));
-      }
-    }
-    buffers = out;
+    // all files at once: one after the other was slow on phones
+    buffers = await Promise.all(files.map(zones => Promise.all(zones.map(list =>
+      Promise.all(list.map(async n => ctx.decodeAudioData(await getBytes(n))))))));
     chooser = new SampleChooser(layoutOf(files));
     numPlanks = chooser.numPlanks;
-    const count = names.filter(n => /plank\d\d\d\.wav$/i.test(n)).length;
+    const count = files.flat(2).length;
     $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + count + ' ' + t('sounds');
     if (eng) eng.set({ numPlanks });
   }
+  // the default set starts downloading as soon as the page opens, before "Start audio"
+  const prefetch = EMBED ? null : (async () => {
+    const base = '../sounds/0salazar4-mp3/';   // MP3 copy of the set: a quarter of the download
+    const names = await (await fetch(base + 'index.json')).json();
+    let done = 0;
+    const bytes = await Promise.all(names.map(async n => {
+      const b = await (await fetch(base + n)).arrayBuffer();
+      done++;
+      const msg = t('Loading sounds') + ' ' + done + '/' + names.length;
+      $('startMsg').textContent = msg; $('setInfo').textContent = msg;
+      return [n, b];
+    }));
+    return Object.fromEntries(bytes);
+  })();
+  if (prefetch) prefetch.catch(() => {});
   async function loadDefaultSet () {
     setName = '0salazar4';
     const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
     if (EMBED) return decodeSet(Object.keys(EMBED.sounds), async n => b64(EMBED.sounds[n]));
-    const base = '../sounds/0salazar4/';
-    const names = await (await fetch(base + 'index.json')).json();
-    return decodeSet(names, async n => (await fetch(base + n)).arrayBuffer());
+    const bytes = await prefetch;
+    return decodeSet(Object.keys(bytes), async n => bytes[n]);
   }
   $('bFolder').onclick = () => $('fFolder').click();
   $('fFolder').onchange = async (ev) => {
-    const fl = [...ev.target.files].filter(f => /plank\d\d\d\.wav$/i.test(f.name));
-    if (!fl.length) { toast(t('No plankPZL.wav files in that folder')); return; }
+    const fl = [...ev.target.files].filter(f => isSampleName(f.name));
+    if (!fl.length) { toast(t('No plankPZL sound files (.wav, .mp3…) in that folder')); return; }
     const byName = Object.fromEntries(fl.map(f => [f.name, f]));
     setName = (fl[0].webkitRelativePath || '').split('/')[0] || 'folder';
     try { await decodeSet(Object.keys(byName), async n => byName[n].arrayBuffer()); toast(t('Sample set loaded')); }
@@ -476,20 +485,19 @@
     $('sBar').textContent = '0'; $('sTempo').textContent = '–'; $('sHits').textContent = '–';
     $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
   };
-  const showPanel = () => { document.body.classList.toggle('nopanel', !S.panel); $('bPanel').textContent = t(S.panel ? 'Hide panel' : 'Show panel'); };
-  $('bPanel').onclick = () => { S.panel = !S.panel; save(); showPanel(); };
   bindCheck('scAudio', 'scAudio'); bindCheck('scGroups', 'scGroups');
   bindSlider('scZoom', 'scZoom');
 
   // language
   const langSel = $('pLang');
-  for (const [k, name] of I18N.langs) { const o = document.createElement('option'); o.value = k; o.textContent = name; langSel.appendChild(o); }
+  const narrow = window.matchMedia('(max-width: 560px)').matches;   // phones: language codes
+  for (const [k, name] of I18N.langs) { const o = document.createElement('option'); o.value = k; o.textContent = narrow ? k.toUpperCase() : name; langSel.appendChild(o); }
   langSel.value = I18N.lang;
   langSel.onchange = () => { I18N.setLang(langSel.value); relabel(); };
   function relabel () {
     $('bVP').textContent = t(vp ? 'Stop' : 'Play');
     $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
-    showPanel(); showMem(); renderHelp();
+    showMem(); renderHelp();
     if (chooser) $('setInfo').textContent = setName + ' · ' + numPlanks + ' ' + t('planks') + ' · ' + buffers.flat(2).length + ' ' + t('sounds');
   }
 
@@ -552,6 +560,7 @@
   I18N.apply(); relabel(); showInit();
   $('bStart').onclick = async () => {
     $('bStart').disabled = true;
+    $('startMsg').textContent = t('Starting…');
     try { await startAudio(); $('start').classList.add('hide'); showMem(); }
     catch (e) {
       $('bStart').disabled = false;
