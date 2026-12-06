@@ -1,0 +1,25 @@
+# Decisions
+
+Decisions taken while designing the new Interactive Txalaparta. The reasoning is in
+[`DESIGN.md`](DESIGN.md). Newest at the end.
+
+| # | Decision |
+|---|----------|
+| D1 | Only the Interactive Txalaparta is rewritten; the AutoTxalaparta is out of scope. |
+| D2 | The many windows of the SuperCollider version become one app window (top bar, main area, side panel), following the ixi JUCE app guide. |
+| D3 | When to answer: kept as in the original for now (the answer is decided at the start of the human phrase). |
+| D4 | Memory is saved inside the session and can also be exported/imported on its own (to train a style and reuse it with another txalaparta or calibration). |
+| D5 | Sample sets are shipped next to the app (in the release zip), not embedded in the binary. |
+| D6 | Three languages: English, Spanish, Basque. |
+| D7 | The machine ignores its own sound. Agreed first as "mute the input while it plays"; refined to "ignore only hits that match its own, using the measured latency". |
+| D8 | MIDI in/out and score MIDI export where not complicated. |
+| D9 | App name: **Txalaparta**. |
+| D10 | The "percentage" answer mode (TxalaWChoose) is dropped; it was already disabled. |
+| D11 | Single microphone is a requirement (phones, home users). Contact mics / one channel per plank are not assumed; at most a later research option. |
+| D12 | The **web app is the main product** (works on phones without installing); the JUCE version comes later for desktop and DAWs. |
+| D13 | Detection: one hit detector; phrases derived from hit gaps; predictive tempo follower; automatic latency measurement; automatic dynamics; unified plank calibration (samples + recognition). |
+| D14 | Answer generation in three layers: perception (phrase features), variable-order memory, intention (follow / complement / propose, regulated by surprise, with an initiative control and proposals that are checked). Old modes (imitation, Markov 1/2/4) kept as options. |
+| D15 | Roles (txakun / errena) can swap between human and machine. |
+| D16 | Phrases have 1–4 hits (0 = hutsune); no grammar of named rhythms is built in. |
+| D17 | Recordings of two players, if found, will be used for statistics, pre-loaded memory, tests and maybe a neural answer mode; the engine takes event streams so they can be added later. |
+| D18 | Documentation for collaborators is written in English. |

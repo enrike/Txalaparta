@@ -1,0 +1,182 @@
+# Interactive Txalaparta — new version: analysis and design
+
+Status: design agreed, implementation starting (December 2026). Decisions are logged in
+[`DECISIONS.md`](DECISIONS.md). Comments and collaboration are welcome.
+
+## 1. What this is
+
+The **Interactive Txalaparta** listens through a single microphone to one person playing the
+[txalaparta](https://en.wikipedia.org/wiki/Txalaparta) and plays the second player's part,
+learning from what it hears. It was written in SuperCollider as part of Enrike Hurtado's
+doctoral research (`interactive_txalaparta/` in this repository). This document describes a new
+version:
+
+- a **web app** (desktop and phone browsers, nothing to install), which is the main product;
+- later a **native app / plugin** built with JUCE, following the
+  [ixi audio JUCE app guide](https://github.com/enrike/ixi-juce-guide).
+
+The AutoTxalaparta (the generative program that plays both parts) is out of scope.
+
+Txalaparta vocabulary used below: a **bar** (*buelta*, "compass" in the old code) is one phrase of
+each player; a **phrase** (group) is 0–4 hits by one player; **hutsune** is an empty phrase (0
+hits); **txakun** keeps the base pattern, **errena** improvises over it.
+
+## 2. How the SuperCollider version works
+
+Two analysers run on the microphone at the same time:
+
+- **Group detection** (`TxalaSilenceDetection`): high-pass 180 Hz → compander → `DetectSilence`.
+  Signal start = phrase start, `falltime` of silence = phrase end. Each phrase start counts a bar
+  and updates the tempo (`TempoCalculator`: mean of the last 2 bar intervals).
+- **Hit detection** (`TxalaOnsetDetection`): `Onsets` (rcomplex) on an FFT; 40 ms after each onset
+  it stores the amplitude (`WAmp`) and a 12-bin `Chromagram`. The plank is the calibrated plank
+  with the nearest chroma (L1). Phrases longer than 4 hits are truncated.
+
+When a phrase ends it is stored in a **pattern bank** (by number of hits). The answer's number of
+hits comes from the **answer mode**: *imitation*, or a Markov chain of order 1, 2 or 4 over the
+alternating sequence of phrase sizes (human, machine, human…), values 0–4. A phrase with that
+number of hits is taken at random from the bank, stretched to the player's mean gap between hits,
+scaled to the player's mean amplitude, and played half a bar (`timedivision` = 50 %) after the
+start of the human phrase, minus a latency correction. Each hit picks a plank zone at random
+(weighted) and a sample in that zone according to amplitude. Samples are files
+`plankPZA.wav` (plank, zone, amplitude index).
+
+Other windows: rhythmic calibration (6 sliders + presets), chroma calibration (one hit per
+plank), plank set recorder (10 s per zone, cut into WAVs), score (timeline, red = human, blue =
+machine, MIDI export), circle animation. Hutsune: if no phrase starts within 1.45 beats, the
+machine answers a "0".
+
+### Problems found in the old code
+
+| # | Problem |
+|---|---------|
+| 1 | The machine hears itself through the speakers; self-cancellation code is commented out. |
+| 2 | With `answerpriority=false` (fixed; its button is commented out) the answer is computed at the *start* of the human phrase from the *previous* phrase. Kept as is for now (decision D3). |
+| 3 | `playhit` picks a zone among the non-empty ones but indexes the unfiltered list: wrong/empty zone when there are gaps. |
+| 4 | A detected plank with no samples (e.g. plank 4 with a 3-plank set) fails. |
+| 5 | `matchplank` skips empty calibration slots, so plank indices shift. |
+| 6 | Volume 0–50 is multiplied by the input amplitude and clipped to 1: it mixes sample choice and loudness. |
+| 7 | The circle animation uses `~tempo` (never updated, 120) instead of `~bpm`. |
+| 8 | Synth argument names do not match (`\checktime` vs `checkrate`, `\threshold` vs `thresh`): never applied. |
+| 9 | The tempo average starts with zeros; the long-silence reset is commented out: tempo goes wild after a pause. |
+| 10 | Only the active Markov chain learns; the bank learns even with "learn" off and grows without limit. |
+| 11 | Only one hutsune in a row can be detected. |
+| 12 | The plank set recorder pairs onsets and silences by index (can misalign). |
+| 13 | OSC is sent to sclang itself (loopback): no effect. |
+| 14 | A hit used for chroma calibration is also added to the phrase as plank 0. |
+
+The Markov chains are consistent, though: order *k* over the alternating sequence, learning
+"after this context the human played X" and predicting "after this context (ending with the
+human's phrase) the machine plays Y". The 0→0 case is forced to 2.
+
+## 3. New design
+
+### 3.1 Audio input and detection
+
+- **One microphone only.** Contact mics or multichannel interfaces are not assumed: the app must
+  work with a phone's built-in microphone.
+- **Single hit detector** (AudioWorklet in the web version, audio thread in JUCE): spectral flux
+  of log-compressed magnitudes (FFT 1024, hop 128), adaptive threshold, then the exact attack
+  sample is found in the waveform. Amplitude = peak over 40 ms after the attack.
+- **Phrases are derived from the hits** (gap between hits larger than a tempo-relative threshold),
+  replacing the separate silence detector and its three hard-to-tune parameters.
+- **Predictive tempo follower** (an oscillator that predicts the next phrase start and corrects
+  itself) instead of averaging: follows accelerations, gives better hutsune detection ("the
+  phrase should have started X ms ago") and does not go wild after a pause.
+- **The machine recognises its own sound**: it knows what it played and when, so hits that match
+  its own (plus the measured latency) are ignored, instead of muting the input. The round-trip
+  latency is measured continuously from those same hits.
+- **Unified calibration**: recording hits of each plank produces both the sample set and the
+  examples used to recognise planks (several examples per plank, spectral features instead of
+  chroma, nearest neighbour with a confidence value).
+- **Automatic dynamics**: the player's range of intensities is learnt during the session and
+  mapped to 0–1, so no volume/sensitivity tuning.
+
+### 3.2 Answer generation
+
+The old system has no *intention*: novelty only comes from chance, and only the number of hits
+is modelled. The new one has three layers:
+
+1. **Perception** — each phrase becomes a feature vector: number of hits (0–4), position in the
+   bar, gaps between hits, planks, accent position, intensity, tempo.
+2. **Memory** — a variable-order model over whole phrases (Factor Oracle / Continuator style):
+   it uses the longest context it has seen and falls back to shorter ones, learns the player's
+   style and recombines it. It starts from a neutral base (mostly 2-hit phrases) so it can play
+   before learning anything.
+3. **Intention** — modes *follow / complement / propose*:
+   - **Novelty regulated by surprise**: the machine measures how predictable the player is (with
+     its own memory). When the player has been stable for a while it raises its own variation and
+     proposes; when the player surprises, it lowers it and follows. An **initiative** control
+     (0 = only follows, 1 = leads) moves that balance.
+   - **Propose and check**: a proposal changes one feature (e.g. a 3-hit phrase, playing earlier,
+     other planks, louder). If the player adopts it (their features move towards it), the machine
+     insists and consolidates; if not, it goes back to following.
+   - **Proposals in time**: the machine can play a few ms early each bar (proposing to speed up)
+     and see whether the player follows.
+   - **Roles can swap**: a stable player is the *txakun* and the machine becomes *errena*
+     (varies, proposes); a player who improvises makes the machine take the *txakun* role and
+     keep the base. Roles emerge from the surprise measure, biased by the initiative control.
+   - The app **shows what the machine is doing** (following / proposing, accepted / rejected,
+     txakun / errena), which matters for research use.
+
+The old answer modes (imitation, Markov order 1/2/4) are kept as options for comparison.
+The "percentage" mode (`TxalaWChoose`, disabled in the old menu) is dropped.
+
+### 3.3 Data from real players (future)
+
+Hours of recordings of **two players** existed from the research and may be found again. The
+engine is designed so they can be used later without changes to its structure:
+
+- the engine consumes a stream of hit events (time, amplitude, plank, player), so recordings can
+  be turned offline into event logs and fed to it;
+- **statistics** of how one player answers the other (who proposes, when a proposal is accepted,
+  how tempo builds up) to tune the intention layer from data;
+- **pre-loading the memory** so the machine starts "knowing how to play" (memory files can be
+  imported);
+- **tests**: feed one player to the system and compare its answers with the real second player;
+- later, with enough material, training a small **neural model** as another answer mode.
+
+Separate microphones per player are ideal; a mixed recording can probably be split by the
+alternation of phrases.
+
+### 3.4 App structure (one window instead of many)
+
+- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, Help,
+  Hide panel.
+- Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
+  doing), the circle, and the score (always visible; zoom, planks on/off, groups on/off, MIDI
+  export).
+- Side panel (cards): ANSWER (mode, initiative, timing, latency, hutsune), MEMORY (learn, clear,
+  export/import), PLANKS (sample set; record/calibrate), INPUT (device, detection settings,
+  detector view), SETTINGS (sessions, language).
+- **Sessions** (JSON, as in the ixi guide) replace the four preset types of the old version
+  (listen, chroma, matrix, sample set); the memory is saved in the session and can also be
+  exported/imported on its own.
+- Languages: English, Spanish, Basque. MIDI in (pads instead of the microphone) and MIDI out (the
+  machine's hits as notes) if not complicated.
+- A **virtual player** (synthetic phrases with the real samples) for trying the app without a
+  txalaparta and for automated tests; it can be set to follow or ignore the machine's proposals.
+
+### 3.5 Plan
+
+1. Engine without UI, with tests against the virtual player.
+2. Playable web app (top bar, circle, score, panel) with the `0salazar4` set and the virtual
+   player.
+3. Unified calibration (record plank hits → samples + plank recognition).
+4. Sessions, three languages, help, MIDI, score export.
+5. JUCE version (desktop standalone + VST3/AU/LV2).
+
+## 4. Feasibility test results (web/test)
+
+A test page (`web/test/`) checks the microphone, measures round-trip latency and tries the hit
+detector, both in the browser and offline (`node web/test/detector-test.js`).
+
+- Offline, synthetic one-player phrases from the real samples with noise and room reverb,
+  60–120 bars/min: 98–100 % of hits detected, almost no false detections, 95 % of hits within
+  9 ms.
+- Desktop (Linux, Chrome): voice processing off; round trip 135 ms, deviation 0.0 ms over 8 hits.
+- Phone (Android, Firefox): voice processing off; round trip 109.5 ms, deviation 0.0 ms; the
+  virtual player (phone speaker → phone microphone) is detected correctly.
+
+Conclusion: latency is high but completely stable, so it can be compensated; the machine plans
+its answer half a bar ahead, which leaves enough margin even at fast tempos.
