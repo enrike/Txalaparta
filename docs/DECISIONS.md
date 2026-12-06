@@ -34,3 +34,7 @@ Decisions taken while designing the new Interactive Txalaparta. The reasoning is
 | D27 | Calibration records each plank in turn (about ten hits, soft to loud); the hits become the samples (up to six levels, one zone) and the examples for plank recognition. Zones are not recorded by the app (sets with zones can still be prepared by hand). |
 | D28 | Plank recognition: band-energy fingerprint of the first 40 ms, level-independent, nearest neighbours with confidence. The default set does not recognise planks. |
 | D29 | The recorded set is kept in the browser (IndexedDB) and exported as a ZIP folder of WAVs plus `planks.json`; sessions (step 4) will include it. |
+| D30 | A session refers to its sound set by name instead of carrying the sounds (a recorded set is several MB). The default set and the set recorded in the browser are found by name; a folder set must be loaded again. This replaces the plan in D29. |
+| D31 | Sessions hold the musical and detection settings, the memory and the sound set; settings of the computer (microphone, round trip, volume, MIDI ports) and Listen/Answer are left out. *new session* = default settings + empty memory, keeping the sounds; *reset to default* = settings only. |
+| D32 | MIDI in replaces the microphone (pads); note 36 = first plank. MIDI out and the score export use the same mapping: human on channel 1, machine on channel 2, note 36 + plank. |
+| D33 | The score export is a MIDI file at 120 beats/min (real seconds), as in the old version, with markers for phrases and hutsunes. |

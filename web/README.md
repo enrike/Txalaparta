@@ -5,8 +5,8 @@ Plain JavaScript, no build step and no dependencies.
 
 - `engine/` — the interactive engine, with no audio and no UI: phrases, tempo follower,
   hutsunes, the machine's own sound and latency, memories, intention layer, sample choice,
-  plank recognition (`planks.js`), calibration helpers (`calib.js`: cutting hits, WAV, ZIP)
-  and a virtual player. Runs in browsers and in Node.
+  plank recognition (`planks.js`), calibration helpers (`calib.js`: cutting hits, WAV, ZIP),
+  sessions (`session.js`), the score as a MIDI file (`midifile.js`) and a virtual player. Runs in browsers and in Node.
 - `audio/` — the AudioWorklet processors: hit detector (with the hit fingerprint used to
   recognise planks) and stereo recorder.
 - `app/` — the app (`index.html`): top bar, circle, score and side panel; `app.js` wires the
@@ -39,7 +39,7 @@ the detector, so the app can be tried without a txalaparta or a microphone.
 ## Tests
 
 ```bash
-node web/engine/test/engine-test.js     # engine against the virtual player in a simulated room
+node web/engine/test/engine-test.js     # engine against the virtual player in a simulated room, sessions, MIDI file
 node web/test/detector-test.js          # hit detector on synthetic phrases from the real samples
 node web/test/plank-test.js             # calibration cuts and plank recognition
 ```

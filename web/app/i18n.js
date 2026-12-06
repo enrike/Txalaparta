@@ -44,6 +44,22 @@
     'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://', 'late': 'tarde', 'Audio': 'Audio',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
+    'Session': 'Sesión', 'Save': 'Guardar', 'new session': 'nueva sesión', 'reset to default': 'valores por defecto',
+    'No sessions': 'Sin sesiones', 'None selected': 'Ninguna seleccionada',
+    'Remove the selected session from the list (its file is not deleted)': 'Quitar la sesión seleccionada de la lista (su archivo no se borra)',
+    'Save the session (settings, memory and sound set) to a JSON file': 'Guardar la sesión (ajustes, memoria y juego de sonidos) en un archivo JSON',
+    'Import Txalaparta JSON session(s): select one or several files': 'Importar sesiones JSON de Txalaparta: elige uno o varios archivos',
+    'Start from scratch: default settings and an empty memory (keeps the sounds)': 'Empezar de cero: ajustes por defecto y memoria vacía (mantiene los sonidos)',
+    'Back to the default settings (keeps the memory, the sounds and the session list)': 'Volver a los ajustes por defecto (mantiene la memoria, los sonidos y la lista de sesiones)',
+    'Session loaded': 'Sesión cargada', 'Session saved': 'Sesión guardada', 'Not a Txalaparta session': 'No es una sesión de Txalaparta',
+    'Sound set not found': 'No se encuentra el juego de sonidos', 'load its folder': 'carga su carpeta',
+    'New session': 'Nueva sesión', 'Default settings': 'Ajustes por defecto',
+    'Enable MIDI': 'Activar MIDI', 'MIDI in': 'Entrada MIDI', 'MIDI out': 'Salida MIDI',
+    'MIDI is not available in this browser': 'MIDI no está disponible en este navegador', 'MIDI not allowed': 'MIDI no permitido',
+    'MIDI in: microphone off': 'entrada MIDI: micrófono apagado',
+    'midi-info': 'Entrada: pads, nota 36 = tabla 1 y hacia arriba (en lugar del micrófono). Salida: los golpes como notas, humano en el canal 1 y máquina en el canal 2.',
+    'Export the score as a MIDI file': 'Exportar la partitura como archivo MIDI', 'Nothing to export yet': 'Todavía no hay nada que exportar',
+    'Score exported': 'Partitura exportada',
   };
   const EU = {
     'Listen': 'Entzun', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
@@ -88,12 +104,30 @@
     'Proposal': 'Proposamena', 'Loading sounds': 'Soinuak kargatzen', 'Starting…': 'Abiarazten…', 'Could not load the sounds': 'Ezin izan dira soinuak kargatu',
     'open the app from an https:// address': 'ireki aplikazioa https:// helbide batetik',
     'virtual player direct: microphone off': 'txalapartari birtuala zuzenean: mikrofonoa itzalita',
+    'Session': 'Saioa', 'Save': 'Gorde', 'new session': 'saio berria', 'reset to default': 'balio lehenetsiak',
+    'No sessions': 'Saiorik ez', 'None selected': 'Bat ere ez hautatuta',
+    'Remove the selected session from the list (its file is not deleted)': 'Kendu hautatutako saioa zerrendatik (fitxategia ez da ezabatzen)',
+    'Save the session (settings, memory and sound set) to a JSON file': 'Gorde saioa (ezarpenak, memoria eta soinu multzoa) JSON fitxategi batean',
+    'Import Txalaparta JSON session(s): select one or several files': 'Inportatu Txalapartaren JSON saioak: aukeratu fitxategi bat edo gehiago',
+    'Start from scratch: default settings and an empty memory (keeps the sounds)': 'Hutsetik hasi: ezarpen lehenetsiak eta memoria hutsa (soinuak mantentzen dira)',
+    'Back to the default settings (keeps the memory, the sounds and the session list)': 'Itzuli ezarpen lehenetsietara (memoria, soinuak eta saioen zerrenda mantentzen dira)',
+    'Session loaded': 'Saioa kargatuta', 'Session saved': 'Saioa gordeta', 'Not a Txalaparta session': 'Ez da Txalapartaren saio bat',
+    'Sound set not found': 'Ez da soinu multzoa aurkitu', 'load its folder': 'kargatu bere karpeta',
+    'New session': 'Saio berria', 'Default settings': 'Ezarpen lehenetsiak',
+    'Enable MIDI': 'Aktibatu MIDI', 'MIDI in': 'MIDI sarrera', 'MIDI out': 'MIDI irteera',
+    'MIDI is not available in this browser': 'MIDIa ez dago erabilgarri nabigatzaile honetan', 'MIDI not allowed': 'MIDIa ez da baimendu',
+    'MIDI in: microphone off': 'MIDI sarrera: mikrofonoa itzalita',
+    'midi-info': 'Sarrera: padak, 36 nota = 1. ohola eta gorantz (mikrofonoaren ordez). Irteera: kolpeak nota gisa, gizakia 1. kanalean eta makina 2. kanalean.',
+    'Export the score as a MIDI file': 'Esportatu partitura MIDI fitxategi gisa', 'Nothing to export yet': 'Oraindik ez dago ezer esportatzeko',
+    'Score exported': 'Partitura esportatuta',
   };
   const tables = { en: {}, es: ES, eu: EU };
   let lang = 'en';
   try { lang = localStorage.getItem('txala-lang') || (navigator.language || 'en').slice(0, 2); } catch (e) {}
   if (!tables[lang]) lang = 'en';
-  const EN = { 'calib-intro': 'For each plank: press Record and hit it about 8–12 times, from very soft to very loud, letting each hit ring out. Hit where you usually play. It stops by itself after 12 hits. Keep everything else quiet. With these hits the machine will play with your txalaparta and recognise which plank you hit.' };
+  const EN = {
+    'midi-info': 'In: pads, note 36 = plank 1 and upwards (instead of the microphone). Out: the hits as notes, human on channel 1 and machine on channel 2.',
+    'calib-intro': 'For each plank: press Record and hit it about 8–12 times, from very soft to very loud, letting each hit ring out. Hit where you usually play. It stops by itself after 12 hits. Keep everything else quiet. With these hits the machine will play with your txalaparta and recognise which plank you hit.' };
   tables.en = EN;
   const t = (s) => (tables[lang] && tables[lang][s]) || s;
   function apply (root = document) {

@@ -211,7 +211,36 @@ folder with the WAV files and `planks.json` (the examples). Loading a folder use
 `planks.json`, or otherwise the samples themselves as examples. The default set has no plank
 recognition (it is not the player's txalaparta).
 
-### 3.8 Plan
+### 3.8 Sessions, MIDI and score export (step 4)
+
+**Sessions** follow the ixi guide (§5): a JSON file (`"app": "Txalaparta"`, `"type": "session"`,
+a version) with the settings of the ANSWER, MEMORY, INPUT detection, VIRTUAL PLAYER and score
+controls, the memory, and the name of the sound set (`engine/session.js`). Settings that belong
+to the computer (microphone, round trip, volume, MIDI ports) and the Listen/Answer switches are
+not saved, so switching sessions never starts or stops anything. The SETTINGS card has the
+guide's layout: session list, `×`, Save, Import, *new session* (default settings and empty
+memory, keeps the sounds) and *reset to default* (settings only); both need two clicks.
+Picking the selected session again reloads it. A web page cannot open a file again by its path,
+so the list keeps the content of each session (in localStorage). The sound set is found by
+name: the default set and the set recorded in this browser are loaded at once; a set from a
+folder is reported missing and has to be loaded again with *Load folder…*. Files of other
+apps, and memory files, are refused when importing.
+
+**MIDI** (Web MIDI; Chrome, Edge, Firefox on desktop; not on iOS) is enabled from its card,
+as the browser asks for permission. *MIDI in* takes pads instead of the microphone: note 36 =
+plank 0 upwards, velocity as level. The microphone is closed, as with the direct virtual
+player. Pad times are moved to the AudioContext clock at the moment the sound reaches the
+speaker (`getOutputTimestamp`), so pads and the machine's sound share one timeline and no
+round trip is needed. *MIDI out* sends the hits as notes (100 ms long), human on channel 1 and
+machine on channel 2, timestamped so that each machine note sounds when its sample is heard.
+
+**Score export** (`⤓ MIDI` in the score bar) writes a Standard MIDI File as the old *save
+MIDI* did (`engine/midifile.js`): 120 beats/min so that times stay in real seconds, one track
+per player (human on channel 1, machine on channel 2), note 36 + plank, velocity from the hit's
+level, markers for phrase starts (bar number) and hutsunes. It holds everything since the app
+started or since *Reset*.
+
+### 3.9 Plan
 
 1. Engine without UI, with tests against the virtual player.
 2. Playable web app (top bar, circle, score, panel) with the `0salazar4` set and the virtual

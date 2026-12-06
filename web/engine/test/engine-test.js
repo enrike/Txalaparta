@@ -8,6 +8,8 @@ const { seeded } = require('../virtual-player.js');
 const { SampleChooser, groupSampleNames, layoutOf } = require('../samples.js');
 const { VariableOrderMemory, FixedOrderMemory } = require('../memory.js');
 const { TempoFollower } = require('../tempo.js');
+const { scoreToMidi, readMidiNotes } = require('../midifile.js');
+const { makeSession, readSession, sessionFileName, SESSION_DEFAULTS } = require('../session.js');
 
 let failures = 0;
 function check (name, ok, info = '') {
@@ -138,6 +140,31 @@ const { simulate, evs, median } = require('./sim.js');
   check('memory export/import', JSON.stringify(e2.exportMemory()) === JSON.stringify(eng.exportMemory()));
   let threw = false; try { e2.importMemory({ app: 'Lauki' }); } catch (err) { threw = true; }
   check('memory of another app is refused', threw);
+}
+
+{ // score export: MIDI file with one track per player, times kept in seconds
+  const score = { human: [{ t: 10, lvl: 0.5, plank: 0 }, { t: 10.25, lvl: 1, plank: 2 }],
+    machine: [{ t: 11, lvl: 0, plank: 1 }, { t: 1000.5, lvl: 0.7, plank: 0 }], marks: [{ t: 10, text: '1' }, { t: 12, text: 'hutsune' }] };
+  const f = scoreToMidi(score);
+  const r = readMidiNotes(f);
+  const hn = r.notes.filter(n => n.track === 1), mn = r.notes.filter(n => n.track === 2);
+  check('MIDI file: header, 3 tracks', String.fromCharCode(...f.slice(0, 4)) === 'MThd' && f[11] === 3);
+  check('MIDI file: human notes on channel 1, at real times, note 36 + plank',
+    hn.length === 2 && hn[0].t === 0 && Math.abs(hn[1].t - 0.25) < 1e-3 && hn[1].note === 38 && hn[1].vel === 127 && hn.every(n => n.ch === 0));
+  check('MIDI file: machine notes on channel 2', mn.length === 2 && mn[0].note === 37 && mn[0].vel === 1 && Math.abs(mn[1].t - 990.5) < 1e-3 && mn.every(n => n.ch === 1));
+  check('MIDI file: markers', r.marks.length === 2 && r.marks[1].text === 'hutsune' && Math.abs(r.marks[1].t - 2) < 1e-3);
+  check('MIDI file: an empty score is still a valid file', readMidiNotes(scoreToMidi({ human: [], machine: [] })).notes.length === 0);
+}
+{ // sessions
+  const s = makeSession(Object.assign({}, SESSION_DEFAULTS, { mode: 'imitation', initiative: 0.8, device: 'x', vol: 0.3 }), { app: 'Txalaparta', vom: {} }, 'my set');
+  const r = readSession(JSON.parse(JSON.stringify(s)));
+  check('session: settings, memory and sound set round trip', r.settings.mode === 'imitation' && r.settings.initiative === 0.8 && r.planks === 'my set' && r.memory.app === 'Txalaparta');
+  check('session: computer settings are not saved', !('device' in s.settings) && !('vol' in s.settings));
+  const old = readSession({ settings: { mode: 'markov2', initiative: 'x' } });
+  check('session: missing or wrong values get the defaults', old.settings.mode === 'markov2' && old.settings.initiative === SESSION_DEFAULTS.initiative && old.settings.hutsune === true);
+  let threw = 0; for (const d of [{ app: 'Lauki', settings: {} }, { app: 'Txalaparta', type: 'memory', vom: {} }, null, []]) { try { readSession(d); } catch (e) { threw++; } }
+  check('session: other apps and memory files are refused', threw === 4);
+  check('session: suggested file name', sessionFileName('0Salazar 4', new Date(2026, 11, 6, 9, 5)) === 'txalaparta-0salazar-4-20261206-0905.json');
 }
 
 console.log(failures ? failures + ' FAILED' : 'all passed');
