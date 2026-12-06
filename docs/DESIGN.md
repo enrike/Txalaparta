@@ -143,8 +143,8 @@ alternation of phrases.
 
 - Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help.
 - Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
-  doing) with a small circle, and the score, which takes most of the space (also on phones) (always visible; zoom, planks on/off, groups on/off, MIDI
-  export).
+  doing) with a small circle, and the score, which takes most of the space, also on phones
+  (hit height = level, input audio behind; zoom, groups and audio on/off, MIDI export).
 - Side panel (cards): ANSWER (mode, initiative, timing, latency, hutsune), MEMORY (learn, clear,
   export/import), PLANKS (sample set; record/calibrate), INPUT (device, detection settings,
   detector view), SETTINGS (sessions).
