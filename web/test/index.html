@@ -128,7 +128,9 @@ $('start').onclick = async () => {
   try {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'interactive' });
-      await ctx.audioWorklet.addModule('detector-worklet.js');
+      // a single-file build (build-single.js) embeds the worklet and the samples, so it also works from file://
+      const E = window.TXALA_EMBED;
+      await ctx.audioWorklet.addModule(E ? 'data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(E.worklet))) : 'detector-worklet.js');
       det = new AudioWorkletNode(ctx, 'txala-detector', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
       const sink = ctx.createGain(); sink.gain.value = 0; det.connect(sink).connect(ctx.destination);
       master = ctx.createGain(); master.connect(ctx.destination);
@@ -181,7 +183,9 @@ function showInfo () {
 // ---------- sounds ----------
 async function loadSounds () {
   const files = ['plank003', 'plank103', 'plank203', 'plank001', 'plank101', 'plank201'];
-  buffers = await Promise.all(files.map(async f => ctx.decodeAudioData(await (await fetch('sounds/' + f + '.wav')).arrayBuffer())));
+  const E = window.TXALA_EMBED;
+  const load = async (f) => E ? Uint8Array.from(atob(E.wav[f]), c => c.charCodeAt(0)).buffer : (await fetch('sounds/' + f + '.wav')).arrayBuffer();
+  buffers = await Promise.all(files.map(async f => ctx.decodeAudioData(await load(f))));
   const n = Math.round(ctx.sampleRate * 0.02);
   clickBuf = ctx.createBuffer(1, n, ctx.sampleRate);
   const d = clickBuf.getChannelData(0);
