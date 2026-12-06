@@ -52,15 +52,17 @@ the hit's intensity, then plays it with a volume that follows the intensity as w
   than you need and keep the cleanest ones.
 - Keep the gain the same for the whole set and make sure the loudest hits do not clip.
 
-## Cutting the hits (e.g. with Audacity)
+## Cutting the hits
+
+Any audio editor will do.
 
 1. Open the recording of one zone.
 2. For each hit, select from **a few milliseconds before the attack** (2–5 ms; do not cut the
    attack itself) to the point where the sound has died out (usually 0.3–1 s).
 3. Add a short fade-out (20–50 ms) at the end so it does not click. Do **not** fade in.
 4. Normalise to −1 dB.
-5. Export as WAV with the right name. (Audacity's *Analyze → Label Sounds* and *File → Export
-   → Export Multiple* can do many hits at once; rename the files afterwards.)
+5. Export as WAV with the right name. (Many editors can detect the hits, mark them and export
+   each one as a separate file in one go; rename the files afterwards.)
 
 Silence before the attack is not a problem for the timing (the app finds the attack and
 schedules it), but it wastes space; long tails make the machine's phrases blur.
