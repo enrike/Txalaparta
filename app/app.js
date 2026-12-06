@@ -143,7 +143,7 @@
   let ctx, det, rec, inputBus, master, micSrc, micStream, anIn, anOut, vpBus;
   async function startAudio () {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-    const url = EMBED ? 'data:text/javascript;base64,' + EMBED.worklet : '../audio/detector-worklet.js';
+    const url = EMBED ? 'data:text/javascript;base64,' + EMBED.worklet : '../audio/detector-worklet.js' + (globalThis.TXALA_V ? '?v=' + globalThis.TXALA_V : '');
     await ctx.audioWorklet.addModule(url);
     // the worklets get a (silent) path to the output: some browsers (Firefox) do not run
     // nodes that do not end at the destination
@@ -529,7 +529,7 @@
 <h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
 <h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
 <h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p>La máquina toca golpes grabados. Para usar tu propia txalaparta, pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
-<p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Guía completa (en inglés)</a>.</p>
+<p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.es.md" target="_blank" rel="noopener">Guía completa</a>.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
   };
   function renderHelp () { $('helpIn').innerHTML = (HELP[I18N.lang] || HELP.en) + `<p><button class="btn" id="bHelpClose">OK</button></p>`; $('bHelpClose').onclick = () => $('help').classList.remove('show'); }
