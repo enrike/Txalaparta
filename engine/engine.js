@@ -61,7 +61,8 @@ class Engine {
     this.plankTarget = null;               // plank used by a plank proposal
     this.lastAnswer = null;                // number of hits of the machine's last answer
     this.hs = 0.8; this.ms = 0.8;          // surprise (bits, smoothed) of human / machine phrases
-    this.pendingDecision = false;
+    this.pend = null;                      // answer waiting to be decided: {bar, X}
+    this.mPending = null;                  // answer decided before its human phrase closed: {bar, n}
     this.machine = { base: 2, lastByN: {}, recent: [] };
     this.intent = { mode: 'follow', proposal: null, cooldown: 4, barsSince: 0 };
     this.tdOffset = 0;                     // timing shift used by tempo proposals
@@ -102,6 +103,7 @@ class Engine {
   tick (now) {
     this.now = now;
     if (this.cur && now - this.cur.hits[this.cur.hits.length - 1].t > this.phraseGap()) this.closePhrase();
+    if (this.pend && now >= this.pend.X - this.params.roundTrip - DECIDE_MARGIN) this.fire();
     const exp = this.tempo.expected();
     if (this.params.hutsune && exp !== null && !this.cur && this.bar >= 3 && now > exp + 0.35 * this.P) this.hutsune(exp, now);
     if (this.lastActivity !== null && now - this.lastActivity > Math.max(3 * (this.P || 1), 3)) {
@@ -166,6 +168,7 @@ class Engine {
     const lead = this.leadOf(h.t), start = h.t - lead;
     this.cur = { start, lead, hits: [h] };
     const err = this.tempo.onStart(start);
+    if (this.pend) this.fire();   // the previous bar's answer is still waiting: decide it now
     this.bar++;
     this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err, lead });
     this.emit('hit', { t: h.t, amp: h.amp, plank: h.plank, n: 1, bar: this.bar });
@@ -197,13 +200,20 @@ class Engine {
       this.pairGap = this.pairGap === null ? pg : 0.7 * this.pairGap + 0.3 * pg;
     }
     const t0 = hits[0].t;
+    const phrase = this.phraseOf(ph);
+    this.humanSymbol(n, phrase);
+    this.emit('phraseEnd', { t: t0, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level, lead: phrase.lead });
+  }
+
+  // a phrase object from the hits of an open or closed phrase
+  phraseOf (ph) {
+    const hits = ph.hits.slice(0, 4), n = hits.length, t0 = hits[0].t;
     const phrase = {
       start: ph.start, n, lead: ph.lead || 0,   // lead: empty places before the first hit (s)
       hits: hits.map(x => ({ dt: x.t - t0, lvl: this.norm(x.amp), plank: x.plank })),
     };
     phrase.level = phrase.hits.reduce((a, x) => a + x.lvl, 0) / n;
-    this.humanSymbol(n, phrase);
-    this.emit('phraseEnd', { t: t0, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level, lead: phrase.lead });
+    return phrase;
   }
 
   hutsune (exp, now) {
@@ -217,6 +227,7 @@ class Engine {
       return;
     }
     this.tempo.onHutsune();
+    if (this.pend) this.fire();
     this.bar++;
     this.emit('hutsune', { t: exp, bar: this.bar });
     this.humanSymbol(0, { start: exp, n: 0, hits: [], level: null });
@@ -240,7 +251,7 @@ class Engine {
     this.seq.push(n);
     if (this.seq.length > 64) this.seq.splice(0, 2);
     if (this.params.learning) {
-      this.vom.learn(this.seq);
+      this.vom.learn(this.seq);   // the sequence ends with the human symbol it learns
       for (const k in this.fixed) this.fixed[k].learn(this.seq);
       if (n > 0) {
         const b = this.bank[n];
@@ -248,27 +259,64 @@ class Engine {
         if (b.length > 30) b.shift();
       }
     }
+    // an answer of this bar decided before the phrase closed goes right after it
+    if (this.mPending && this.mPending.bar === this.bar) this.seq.push(this.mPending.n);
+    this.mPending = null;
     this.lastHuman = phrase;
     this.updateBase();
     if (phrase.level !== null) { this.levels.push(phrase.level); if (this.levels.length > 16) this.levels.shift(); }
     const pl = phrase.hits.map(h => h.plank).filter(x => x !== undefined && x !== null);
     if (pl.length) { this.plankPhrases.push(pl); if (this.plankPhrases.length > 16) this.plankPhrases.shift(); }
     this.checkProposal(phrase);
+    if (this.pend && this.pend.bar === this.bar) this.fire();   // in time to answer this phrase
   }
 
   // ---------------------------------------------------------------- answers
-  // Called when a human phrase starts (or a hutsune is found). As in the original, the
-  // answer is decided now, from the phrases before this one (decision D3).
+  // Called when a human phrase starts (or a hutsune is found): the answer of this bar will
+  // be played at start + timing·P. It is decided as late as possible (D44): when the human
+  // phrase closes, or at the last moment before it has to be played. If the phrase has not
+  // closed by then but has been quiet for a while, its hits so far are taken as the phrase;
+  // otherwise the answer follows the phrases before this one (as in the old version, D3).
   answerTo (start) {
-    if (!this.params.answer || !this.P || this.lastHuman === null) { this.lastAnswer = null; return; }
-    const now = Math.max(this.now ?? start, start);
-    let X = start + (this.params.timing + this.tdOffset) * this.P;
+    if (!this.params.answer || !this.P || this.lastHuman === null) { this.lastAnswer = null; this.pend = null; return; }
+    this.pend = { bar: this.bar, X: start + (this.params.timing + this.tdOffset) * this.P };
+    // a hutsune is already in the sequence: answer it now
+    if (this.seq.length % 2 === 1 && !this.cur) this.fire();
+  }
+
+  // Has an open phrase reached the last place of its figure? Its own gap tells the figure
+  // (pair gap: 2 places, 0.6 of it: 3, 0.5: 4; GAP_RATIO); an empty place inside is a double
+  // gap. A single hit is complete when a pair's second hit is clearly overdue.
+  looksComplete (cur, now) {
+    const pg = this.pairGap ?? 0.12, ts = cur.hits.slice(0, 4).map(h => h.t), n = ts.length;
+    const quiet = now - ts[n - 1];
+    if (n === 1) return quiet >= 1.3 * pg;
+    if (n === 4) return true;
+    const g = minGap(ts), r = g / pg;
+    const places = r > 0.8 ? 2 : r > 0.55 ? 3 : 4;
+    const span = (ts[n - 1] - ts[0]) / g;
+    return span >= places - 1 - 0.3 || quiet >= 2.3 * g;
+  }
+
+  fire () {
+    const pd = this.pend; this.pend = null;
+    const now = this.now ?? pd.X;
+    let X = pd.X;
     const late = X - this.params.roundTrip < now + 0.015;
     if (late) X = now + 0.015 + this.params.roundTrip;
-    const d = this.decide();
-    // the sequence alternates human (even index), machine (odd index); the human phrase that
-    // starts now is not closed yet, so this answers the previous one (as in the old version)
-    if (this.seq.length % 2 === 1) this.seq.push(d.n); else this.seq[this.seq.length - 1] = d.n;
+    // what the answer follows
+    let ctx, lh, to;
+    const cur = this.cur;
+    if (!cur && this.seq.length % 2 === 1) { ctx = this.seq.slice(); lh = this.lastHuman; to = 'current'; }
+    else if (cur && pd.bar === this.bar && this.looksComplete(cur, now)) {
+      const ph = this.phraseOf(cur);
+      ctx = this.seq.slice(); if (ctx.length % 2 === 1) ctx.push(5); ctx.push(ph.n);
+      lh = ph; to = 'partial';
+    } else { ctx = this.context(); lh = this.lastHuman; to = 'previous'; }
+    const d = this.decide(ctx, lh);
+    // the sequence alternates human (even index), machine (odd index): the answer of a bar
+    // goes right after that bar's human phrase
+    if (to === 'current') this.seq.push(d.n); else this.mPending = { bar: pd.bar, n: d.n };
     // the machine's own variation: how unexpected this answer is after its recent answers
     const rc = [0, 0, 0, 0, 0]; for (const x of this.machine.recent) rc[x]++;
     const own = -Math.log2((rc[d.n] + 0.25) / (this.machine.recent.length + 1.25));
@@ -280,9 +328,9 @@ class Engine {
     for (const h of hits) {
       const t = X + h.dt;
       this.own.push({ X: t, matched: false });
-      this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: this.bar });
+      this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: pd.bar });
     }
-    this.emit('answer', { t: X, bar: this.bar, n: d.n, mode: d.mode, role, late,
+    this.emit('answer', { t: X, bar: pd.bar, n: d.n, mode: d.mode, role, late, to,
       proposal: this.intent.proposal ? { kind: this.intent.proposal.type, target: this.intent.proposal.target, bar: this.intent.proposal.bars } : null,
       hs: this.hs, ms: this.ms });
   }
@@ -293,14 +341,14 @@ class Engine {
     return s;
   }
 
-  decide () {
-    const mode = this.params.mode, ctx = this.context(), lastH = ctx[ctx.length - 1];
+  decide (ctx = this.context(), lh = this.lastHuman) {
+    const mode = this.params.mode, lastH = ctx[ctx.length - 1];
     this.tdOffset = 0; this.velScale = 1; this.plankTarget = null;
     const fix00 = (n) => (n === 0 && lastH === 0 ? 2 : n);
     const surprise = (n) => this.vom.surprise(ctx, n);
     if (mode === 'imitation') {
-      const n = fix00(this.lastHuman ? this.lastHuman.n : 2);   // never two rests in a row
-      return { n, mode, copy: n === (this.lastHuman && this.lastHuman.n) ? this.lastHuman : null, surprise: surprise(n) };
+      const n = fix00(lh ? lh.n : 2);   // never two rests in a row
+      return { n, mode, copy: n === (lh && lh.n) ? lh : null, surprise: surprise(n) };
     }
     if (this.fixed[mode]) {
       const n = fix00(sample(this.fixed[mode].predict(ctx), this.rng));
@@ -467,6 +515,9 @@ class Engine {
     this.bank = [0, 1, 2, 3, 4].map(i => (d.bank && d.bank[i]) ? d.bank[i].slice(-30) : []);
   }
 }
+
+// s before an answer is played (detected timeline, minus the round trip) when it is decided
+const DECIDE_MARGIN = 0.03;
 
 // smallest gap between consecutive times
 function minGap (ts) { let m = Infinity; for (let i = 1; i < ts.length; i++) m = Math.min(m, ts[i] - ts[i - 1]); return m; }
