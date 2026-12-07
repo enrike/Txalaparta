@@ -234,6 +234,36 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   check('ttan: the tempo is kept', Math.abs(Pm * 70 / 60 - 1) < 0.03, (60 / Pm).toFixed(1) + ' bars/min (true 70)');
 }
 
+{ // figures with empty places (D42): |x||, x||, x| ... counted by their sounding hits, the tempo
+  // follows the turn and not the late first hit, and the machine plays the shapes back
+  const { log } = simulate({ seconds: 180, seed: 25, player: { bpm: 70, style: [0, 0, 0.4, 0.3, 0.3], holes: 0.4, jitter: 0.004 }, params: { mode: 'imitation' } });
+  const ends = evs(log, 'phraseEnd').filter(e => e.bar > 3);
+  let same = 0, matched = 0, leadOk = 0, leadN = 0;
+  const lateH = (x) => x && x.detStart !== null && x.detStart - 0.05 - x.start > 0.04;   // first place left empty
+  for (const e of ends) {
+    const i = log.human.findIndex(x => x.detStart !== null && Math.abs(x.detStart - e.t) < 0.03);
+    if (i < 0) continue;
+    const h = log.human[i];
+    matched++; if (h.n === e.n) same++;
+    if (lateH(log.human[i - 1])) continue;   // the second of two in a row is not looked for (D42)
+    if (lateH(h)) { leadN++; if (e.lead > 0.03) leadOk++; } else if (e.lead > 0.03) leadN++;
+  }
+  check('holes: phrases counted by their sounding hits', same >= matched * 0.97 && matched >= ends.length * 0.95, same + ' / ' + matched);
+  check('holes: empty first places are recognised', leadN > 10 && leadOk >= leadN * 0.85, leadOk + ' / ' + leadN);
+  const Pm = median(evs(log, 'phraseStart').slice(-40).map(e => e.P));
+  check('holes: the tempo is kept', Math.abs(Pm * 70 / 60 - 1) < 0.03, (60 / Pm).toFixed(1) + ' bars/min (true 70)');
+  // the machine copies the shape: its late answers follow late human phrases
+  let lateM = 0, lateMok = 0;
+  for (const m of log.machine.filter(x => x.bar > 6)) {
+    const hs = log.human.filter(x => x.start < m.start);
+    const h = hs[hs.length - 1], prev = hs[hs.length - 2];
+    if (!h || !prev) continue;
+    const off = m.start - (h.start + 0.5 * h.P);
+    if (off > 0.06) { lateM++; if (prev.n === m.hits.length && prev.detStart - 0.05 - prev.start > 0.06) lateMok++; }
+  }
+  check('holes: the machine plays empty first places back', lateM > 5 && lateMok >= lateM * 0.8, lateMok + ' / ' + lateM + ' late answers copy a late human phrase');
+}
+
 { // score export: MIDI file with one track per player, times kept in seconds
   const score = { human: [{ t: 10, lvl: 0.5, plank: 0 }, { t: 10.25, lvl: 1, plank: 2 }],
     machine: [{ t: 11, lvl: 0, plank: 1 }, { t: 1000.5, lvl: 0.7, plank: 0 }], marks: [{ t: 10, text: '1' }, { t: 12, text: 'hutsune' }] };

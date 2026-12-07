@@ -15,6 +15,7 @@ class VirtualPlayer {
       pattern: null,        // optional repeating cell of hits per phrase, e.g. [0, 2, 0, 2, 0, 2, 2, 2]; replaces style
       gap: null,            // gap between the hits of a pair, as a fraction of the bar (default about 0.14, max 0.13 s)
       lateSingle: false,    // a single hit falls on the place of the second hit of a pair (ttan)
+      holes: 0,             // chance of leaving one place of a figure of 2–4 empty (|x||, x||, |x|...)
       respond: null,        // optional (machineN) => n: a deterministic way of answering
       improvise: 0,         // chance of playing a random number of hits
       follow: 0,            // chance of adopting the machine's figures / intensity
@@ -54,17 +55,22 @@ class VirtualPlayer {
     this.lastN = n;
     const pairGap = (o.gap ? o.gap * this.P : Math.min(0.13, this.P * 0.14)) * (0.85 + 0.3 * this.rng());
     const gap = pairGap * (GAP_RATIO[n] || 0.5);
-    const off = n === 1 && o.lateSingle ? pairGap : 0;
+    // the places of the figure that sound; a hole empties one of them, but never the last one
+    let places = Array.from({ length: n }, (_, i) => i);
+    if (n === 1 && o.lateSingle) places = [1];
+    let hole = null;
+    if (n >= 2 && o.holes > 0 && this.rng() < o.holes) { hole = Math.floor(this.rng() * (n - 1)); places.splice(hole, 1); }
     const hits = [];
-    for (let i = 0; i < n; i++) {
-      const lvl = Math.max(0.05, Math.min(1, this.level + (i === 0 ? 0.12 : 0) + (this.rng() - 0.5) * 0.15));
-      hits.push({ t: start + off + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: pick(this.plankW, this.rng) });
+    for (const i of places) {
+      const lvl = Math.max(0.05, Math.min(1, this.level + (hits.length === 0 ? 0.12 : 0) + (this.rng() - 0.5) * 0.15));
+      hits.push({ t: start + i * (n === 1 ? pairGap : gap) + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: pick(this.plankW, this.rng) });
     }
+    n = hits.length;
     this.lastStart = this.next;
     this.starts.push(this.next); if (this.starts.length > 4) this.starts.shift();
     this.P = 60 / Math.max(20, 60 / this.P + o.accel * this.P / 60);
     this.next += this.P;
-    return { start, n, hits };
+    return { start, n, hits, hole };
   }
 
   // the machine played a phrase of n hits starting at `start` (real time), mean velocity vel

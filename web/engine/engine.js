@@ -163,12 +163,27 @@ class Engine {
 
   // ---------------------------------------------------------------- phrases
   startPhrase (h) {
-    this.cur = { start: h.t, hits: [h] };
-    const err = this.tempo.onStart(h.t);
+    const lead = this.leadOf(h.t), start = h.t - lead;
+    this.cur = { start, lead, hits: [h] };
+    const err = this.tempo.onStart(start);
     this.bar++;
-    this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err });
+    this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err, lead });
     this.emit('hit', { t: h.t, amp: h.amp, plank: h.plank, n: 1, bar: this.bar });
-    this.answerTo(h.t);
+    this.answerTo(start);
+  }
+
+  // empty places at the start of a phrase (D42): the first hit comes clearly after the
+  // expected start of the turn, by about the gap of a figure or more (x|, x||; a quadruple gap is
+  // half the pair gap), but not so
+  // late that it is just a late phrase. Returns that time (s), or 0.
+  // Not two in a row: a lead hides the timing error from the tempo follower, and a tempo a
+  // little too fast would make every phrase look later and later.
+  leadOf (t) {
+    const exp = this.tempo.expected();
+    const last = this.lastHuman ? this.lastHuman.lead || 0 : 0;
+    if (exp === null || this.pairGap === null || this.bar < 6 || last > 0) return 0;
+    const off = t - exp;
+    return off > 0.38 * this.pairGap && off < 0.3 * this.P ? off : 0;
   }
 
   closePhrase () {
@@ -176,17 +191,19 @@ class Engine {
     const hits = ph.hits.slice(0, 4);
     const n = hits.length;
     if (n > 1) {
-      const g = (hits[n - 1].t - hits[0].t) / (n - 1), pg = g / GAP_RATIO[n];
+      // the smallest gap: a phrase with an empty place inside (|x||) has a double one
+      const g = minGap(hits.map(x => x.t)), pg = g / GAP_RATIO[n];
       this.gapByN[n] = this.gapByN[n] === null ? g : 0.7 * this.gapByN[n] + 0.3 * g;
       this.pairGap = this.pairGap === null ? pg : 0.7 * this.pairGap + 0.3 * pg;
     }
+    const t0 = hits[0].t;
     const phrase = {
-      start: ph.start, n,
-      hits: hits.map(x => ({ dt: x.t - ph.start, lvl: this.norm(x.amp), plank: x.plank })),
+      start: ph.start, n, lead: ph.lead || 0,   // lead: empty places before the first hit (s)
+      hits: hits.map(x => ({ dt: x.t - t0, lvl: this.norm(x.amp), plank: x.plank })),
     };
     phrase.level = phrase.hits.reduce((a, x) => a + x.lvl, 0) / n;
     this.humanSymbol(n, phrase);
-    this.emit('phraseEnd', { t: ph.start, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level });
+    this.emit('phraseEnd', { t: t0, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level, lead: phrase.lead });
   }
 
   hutsune (exp, now) {
@@ -408,9 +425,11 @@ class Engine {
     const gap = this.gapByN[n] ?? (this.pairGap ?? Math.min(0.13, (this.P || 1) * 0.12)) * GAP_RATIO[n];
     let hits;
     if (src) {
-      const own = n > 1 ? src.hits[n - 1].dt / (n - 1) : gap;
+      // the human's shape is kept: empty places inside and at the start (D42)
+      const own = n > 1 ? minGap(src.hits.map(h => h.dt)) : (this.pairGap ?? gap);
       const k = d.copy ? 1 : (own > 0.005 ? gap / own : 1);
-      hits = src.hits.map(h => ({ dt: h.dt * k, vel: h.lvl, plank: h.plank }));
+      const lead = (src.lead || 0) * (n > 1 ? k : 1);
+      hits = src.hits.map(h => ({ dt: lead + h.dt * k, vel: h.lvl, plank: h.plank }));
     } else {
       hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
     }
@@ -448,6 +467,9 @@ class Engine {
     this.bank = [0, 1, 2, 3, 4].map(i => (d.bank && d.bank[i]) ? d.bank[i].slice(-30) : []);
   }
 }
+
+// smallest gap between consecutive times
+function minGap (ts) { let m = Infinity; for (let i = 1; i < ts.length; i++) m = Math.min(m, ts[i] - ts[i - 1]); return m; }
 
 if (typeof module !== 'undefined') module.exports = { Engine, MODES };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { Engine, MODES });
