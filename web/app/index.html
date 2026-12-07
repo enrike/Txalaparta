@@ -53,6 +53,8 @@ input[type=range]{accent-color:var(--dark)}
 #machine .role.txakun{background:var(--ink2)}
 #machine .what{margin-top:4px;font-size:14px}
 #machine .prop{margin-top:4px;color:var(--violet)}
+/* one line each, always there: the box keeps its height and the graphics do not jump */
+#machine .what,#machine .prop{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:1.3em;line-height:1.3em}
 /* score */
 #scoreBox{flex:1;min-height:220px;display:flex;flex-direction:column;border:1px solid var(--lb);border-radius:6px}
 #scoreBar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--sep);flex-wrap:wrap}
