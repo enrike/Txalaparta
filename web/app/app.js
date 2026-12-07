@@ -136,7 +136,10 @@
   }
   function showMachine (e) {
     const r = $('mRole'); r.textContent = e.role; r.className = 'role ' + e.role;
-    $('mWhat').textContent = $('mWhat').title = t(MODE_TEXT[e.mode] || e.mode) + ' · ' + e.n + ' ' + t('hits') + (e.late ? ' · ' + t('late') : '');
+    { // a late answer (had to be played later than planned) shows a clock; the tooltip says it in words
+      const w = t(MODE_TEXT[e.mode] || e.mode) + ' · ' + e.n + ' ' + t('hits');
+      $('mWhat').textContent = w + (e.late ? ' ⏱' : ''); $('mWhat').title = w + (e.late ? ' · ' + t('late') : '');
+    }
   }
   function showProposal (e) {
     const p = $('mProp');
