@@ -103,6 +103,44 @@ const { simulate, evs, median } = require('./sim.js');
   const quiet = simulate({ seconds: 300, seed: 8, params: { initiative: 0 }, player: { style: [0, 0.05, 0.9, 0.05, 0] } });
   check('initiative 0: no proposals', starts(evs(quiet.log, 'proposal')) === 0);
 }
+{ // proposals look for divergence in figures and planks, not in tempo or dynamics (D34)
+  const opts = (follow, seed = 8) => ({ seconds: 300, seed, params: { initiative: 0.8, numPlanks: 3 }, player: { follow, coupling: follow ? 0.6 : 0, style: [0, 0.05, 0.9, 0.05, 0], planks: [1, 1, 0.03] } });
+  const runs = (follow) => [8, 11, 12].flatMap(seed => evs(simulate(opts(follow, seed)).log, 'proposal'));
+  const f = runs(0.9), s = runs(0);
+  const starts = f.concat(s).filter(e => e.state === 'start');
+  const fp = starts.filter(e => e.kind === 'figure' || e.kind === 'planks').length / starts.length;
+  check('proposals: mostly figures and planks', fp >= 0.7, Math.round(100 * fp) + ' % of ' + starts.length);
+  const pl = (p, st) => p.filter(e => e.kind === 'planks' && e.state === st).length;
+  check('plank proposals: a following player takes them up, a stubborn one does not',
+    pl(f, 'start') >= 2 && pl(f, 'accepted') / pl(f, 'start') > 0.5 && pl(s, 'accepted') / Math.max(1, pl(s, 'start')) < 0.2,
+    pl(f, 'accepted') + '/' + pl(f, 'start') + ' vs ' + pl(s, 'accepted') + '/' + pl(s, 'start'));
+}
+{ // dynamics: the machine follows a slow crescendo of the player (consensus, D34)
+  const r = simulate({ seconds: 180, seed: 3, params: { initiative: 0.3 }, player: { level: 0.2, levelRamp: 0.25, style: [0, 0.05, 0.9, 0.05, 0] } });
+  const v = r.log.machine.filter(m => m.start > 30).map(m => m.hits.reduce((a, x) => a + x.vel, 0) / m.hits.length);
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, a = mean(v.slice(0, 20)), b = mean(v.slice(-20));
+  check('dynamics: the machine follows a crescendo', b > a + 0.12, a.toFixed(2) + ' → ' + b.toFixed(2));
+}
+{ // the end: the machine rests and then the human rests → stop (D35)
+  const P = 0.8, played = [], events = [];
+  const e = new Engine({ rng: seeded(4), params: { roundTrip: 0, selfFilter: false, autoLatency: false }, onPlay: (h) => played.push(h), onEvent: (x) => events.push(x) });
+  let t = 1, c = 0, forced = false;
+  for (let bar = 0; bar < 14; bar++, t += P) for (const dt of [0, 0.12]) {
+    while (c < t + dt) { e.tick(c); c += 0.005; }
+    e.hit({ t: t + dt, amp: 0.2 });
+    if (bar === 12 && !forced) { forced = true; e.decide = () => ({ n: 0, mode: 'test', surprise: 0 }); }
+  }
+  // bar 13 was answered with a rest; the human now stops
+  const stop = t;
+  for (; c < stop + 3 * P; c += 0.005) e.tick(c);
+  const end = events.find(x => x.type === 'reset');
+  check('the end: a rest of the machine and then one of the human stop the play',
+    end && end.reason === 'end' && end.t < stop + P && !played.some(h => h.t > stop + 0.2),
+    end ? end.reason + ' at +' + (end.t - stop).toFixed(2) + ' s' : 'no end');
+  const im = simulate({ seconds: 120, seed: 5, params: { mode: 'imitation' }, player: { style: [0.3, 0.1, 0.5, 0.1, 0] } });
+  const seq = im.eng.seq; let rr = 0; for (let i = 1; i < seq.length; i++) if (seq[i] === 0 && seq[i - 1] === 0) rr++;
+  check('imitation never answers a rest with a rest', rr === 0, rr + ' double rests');
+}
 { // roles: stable player → machine is errena; improvising player → machine keeps the base (txakun)
   const roles = (log) => { const a = evs(log, 'answer').filter(x => x.bar > 30); return a.filter(x => x.role === 'txakun').length / a.length; };
   const stable = simulate({ seconds: 240, seed: 9, params: { initiative: 0.7 }, player: { style: [0, 0.05, 0.9, 0.05, 0] } });

@@ -36,7 +36,7 @@ function simulate ({ seconds = 120, seed: seed0 = 1, player = {}, params = {}, i
     for (let i = heard.length - 1; i >= 0; i--) {
       const m = heard[i];
       if (m.start <= c && m.hits.length) {
-        vp.hear(m.start, m.hits.length, m.hits.reduce((a, h) => a + h.vel, 0) / m.hits.length);
+        vp.hear(m.start, m.hits.length, m.hits.reduce((a, h) => a + h.vel, 0) / m.hits.length, m.hits.map(h => h.plank));
         heard.splice(i, 1);
       }
     }

@@ -72,12 +72,12 @@
     midiNote(1, h.plank, h.vel, h.playAt);
     let mb = machineBars.get(h.bar);
     if (!mb) {
-      mb = { first: h.playAt, n: 0, vel: 0, heard: false, group: { t0: h.t, t1: h.t, label: pendingProposal } };
+      mb = { first: h.playAt, n: 0, vel: 0, planks: [], heard: false, group: { t0: h.t, t1: h.t, label: pendingProposal } };
       pendingProposal = null;
       machineBars.set(h.bar, mb); M.groups.machine.push(mb.group);
       if (machineBars.size > 32) machineBars.delete(machineBars.keys().next().value);
     }
-    mb.n++; mb.vel += h.vel; mb.group.t1 = Math.max(mb.group.t1, h.t);
+    mb.n++; mb.vel += h.vel; mb.planks.push(h.plank); mb.group.t1 = Math.max(mb.group.t1, h.t);
   }
 
   let curGroup = null, lastHitN = null, memDirty = false;
@@ -115,7 +115,7 @@
         machineBars.clear();   // bar numbers start again
         M.P = null; M.barStart = null; $('sTempo').textContent = '–'; $('sBar').textContent = '0';
         $('mWhat').textContent = ''; $('mProp').textContent = ''; $('mRole').textContent = '–';
-        toast(t('Silence: tempo reset'));
+        toast(t(e.reason === 'end' ? 'End: two rests in a row' : 'Silence: tempo reset'));
         break;
     }
   }
@@ -383,7 +383,7 @@
     vpTick(now);
     // the virtual player hears the machine's phrases when they start
     for (const mb of machineBars.values()) {
-      if (!mb.heard && mb.first <= now) { mb.heard = true; if (vp) vp.hear(mb.first, mb.n, mb.vel / mb.n); }
+      if (!mb.heard && mb.first <= now) { mb.heard = true; if (vp) vp.hear(mb.first, mb.n, mb.vel / mb.n, mb.planks); }
     }
     if (memDirty && S.learning && now - lastMemSave > 5) { memDirty = false; lastMemSave = now; LS.set('memory', eng.exportMemory()); showMem(); }
   }
@@ -776,7 +776,7 @@
 <li>Press <b>Measure</b> (INPUT) once, in silence: it plays eight hits and measures the delay from the speaker back to the microphone. It keeps measuring by itself while you play (<i>Auto latency</i>).</li>
 <li>Play steady phrases (for example two hits per phrase). After two bars the machine starts answering.</li></ol>
 <h2>What you see</h2><p>The small <b>circle</b> is one bar: your hits (red) at the top, the machine's (blue) at the bottom, the hand is now. The <b>score</b> shows the last seconds: your hits on top (red), the machine's below (blue); the height of a hit is how loud it was. Boxes are phrases, green rings are hutsunes (empty phrases), violet labels are the machine's proposals (✓ accepted, ✗ rejected). Behind them, in grey, is what the microphone hears (it hears the machine too); the dashed lines are the <b>Min. level</b>.</p>
-<p><b>Machine</b> shows its role (<i>txakun</i> keeps the base, <i>errena</i> varies) and what it is doing: following you, keeping the base when you improvise, or proposing a figure, a faster tempo or another intensity. If you take up a proposal it counts as accepted.</p>
+<p><b>Machine</b> shows its role (<i>txakun</i> keeps the base, <i>errena</i> varies) and what it is doing: following you, keeping the base when you improvise, or proposing a figure, a faster tempo or another intensity. If you take up a proposal it counts as accepted. It follows your tempo and dynamics and proposes mostly other figures and other planks. If the machine rests and you rest right after it, the piece ends and the machine stops.</p>
 <h2>ANSWER</h2><p><b>Intention</b> is the new behaviour; <b>Initiative</b> goes from only following (0) to leading (1). <b>Imitation</b> repeats your last phrase; the <b>Memory</b> modes are the Markov chains of the old version. <b>Timing</b> is where the answer starts within the bar.</p>
 <h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
 <h2>INPUT</h2><p>The line under the microphone says whether it is really delivering sound. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
@@ -792,7 +792,7 @@
 <li>Pulsa <b>Medir</b> (ENTRADA) una vez, en silencio: toca ocho golpes y mide el retraso del altavoz al micrófono. Mientras tocas sigue midiéndolo sola (<i>Latencia automática</i>).</li>
 <li>Toca frases estables (por ejemplo dos golpes por frase). A los dos compases la máquina empieza a responder.</li></ol>
 <h2>Qué se ve</h2><p>El <b>círculo</b> pequeño es un compás: tus golpes (rojo) arriba, los de la máquina (azul) abajo; la aguja es el ahora. La <b>partitura</b> muestra los últimos segundos: tus golpes arriba (rojo) y los de la máquina abajo (azul); la altura de cada golpe es su volumen. Las cajas son frases, los anillos verdes son hutsunes (frases vacías) y las etiquetas violetas las propuestas de la máquina (✓ aceptada, ✗ rechazada). Detrás, en gris, está lo que oye el micrófono (que también oye a la máquina); las líneas discontinuas son el <b>Nivel mínimo</b>.</p>
-<p><b>Máquina</b> muestra su papel (<i>txakun</i> mantiene la base, <i>errena</i> varía) y qué está haciendo: seguirte, mantener la base cuando improvisas o proponer una figura, un tempo más rápido u otra intensidad. Si recoges una propuesta cuenta como aceptada.</p>
+<p><b>Máquina</b> muestra su papel (<i>txakun</i> mantiene la base, <i>errena</i> varía) y qué está haciendo: seguirte, mantener la base cuando improvisas o proponer una figura, un tempo más rápido u otra intensidad. Si recoges una propuesta cuenta como aceptada. Sigue tu tempo y tu dinámica, y propone sobre todo otras figuras y otras tablas. Si la máquina descansa y tú descansas justo después, la pieza termina y la máquina se para.</p>
 <h2>RESPUESTA</h2><p><b>Intención</b> es el comportamiento nuevo; <b>Iniciativa</b> va de solo seguir (0) a llevar la iniciativa (1). <b>Imitación</b> repite tu última frase; los modos <b>Memoria</b> son las cadenas de Markov de la versión antigua. <b>Momento</b> es dónde empieza la respuesta dentro del compás.</p>
 <h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
 <h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
@@ -808,7 +808,7 @@
 <li>Sakatu <b>Neurtu</b> (SARRERA) behin, isiltasunean: zortzi kolpe jotzen ditu eta bozgorailutik mikrofonora arteko atzerapena neurtzen du. Jotzen duzun bitartean berak neurtzen jarraitzen du (<i>Latentzia automatikoa</i>).</li>
 <li>Jo esaldi egonkorrak (adibidez, bi kolpe esaldiko). Bi bueltaren ondoren makina erantzuten hasten da.</li></ol>
 <h2>Zer ikusten da</h2><p><b>Zirkulu</b> txikia buelta bat da: zure kolpeak (gorriz) goian, makinarenak (urdinez) behean; orratza oraina da. <b>Partiturak</b> azken segundoak erakusten ditu: zure kolpeak goian (gorriz) eta makinarenak behean (urdinez); kolpe bakoitzaren altuera bere bolumena da. Kutxak esaldiak dira, eraztun berdeak hutsuneak (esaldi hutsak) eta etiketa moreak makinaren proposamenak (✓ onartua, ✗ baztertua). Atzean, grisez, mikrofonoak entzuten duena dago (makina ere entzuten du); marra etenak <b>Gutxieneko maila</b> dira.</p>
-<p><b>Makina</b>k bere rola erakusten du (<i>txakun</i>ak oinarriari eusten dio, <i>errena</i>k aldatzen du) eta zer egiten ari den: zuri jarraitzen, oinarriari eusten zuk inprobisatzen duzunean, edo figura bat, tempo azkarrago bat edo beste intentsitate bat proposatzen. Proposamen bat hartzen baduzu, onartutzat hartzen da.</p>
+<p><b>Makina</b>k bere rola erakusten du (<i>txakun</i>ak oinarriari eusten dio, <i>errena</i>k aldatzen du) eta zer egiten ari den: zuri jarraitzen, oinarriari eusten zuk inprobisatzen duzunean, edo figura bat, tempo azkarrago bat edo beste intentsitate bat proposatzen. Proposamen bat hartzen baduzu, onartutzat hartzen da. Zure tempoari eta dinamikari jarraitzen die, eta batez ere beste figura eta beste ohol batzuk proposatzen ditu. Makinak atseden hartzen badu eta zuk ere jarraian bai, pieza amaitzen da eta makina gelditzen da.</p>
 <h2>ERANTZUNA</h2><p><b>Asmoa</b> portaera berria da; <b>Ekimena</b> jarraitze hutsetik (0) gidatzera (1) doa. <b>Imitazioa</b>k zure azken esaldia errepikatzen du; <b>Memoria</b> moduak bertsio zaharreko Markov kateak dira. <b>Unea</b> erantzuna bueltaren barruan non hasten den da.</p>
 <h2>MEMORIA</h2><p>Makinak ikasitakoa nabigatzaile honetan gordetzen da, eta fitxategi batera esportatu eta berriro inportatu daiteke (estilo bat berrerabiltzeko).</p>
 <h2>SARRERA</h2><p>Mikrofonoaren azpiko lerroak esaten du benetan soinua iristen ari den. Igo <b>Atalasea</b> ez dauden kolpeak hautematen baditu, eta jaitsi kolperen bat galtzen badu. <b>Gutxieneko maila</b>k soinu ahulenak alde batera uzten ditu.</p>
