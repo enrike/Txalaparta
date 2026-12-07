@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Txalaparta app icon: a beam crossed by makilas, after Nestor Basterretxea's txalaparta
+       sculpture (c. 1963); the makilas break like the line of his split discs.
+       SPDX-License-Identifier: GPL-3.0-or-later -->
+  <rect width="512" height="512" fill="#8c2b16"/>
+  <g transform="scale(0.4571) translate(-65 -240)">
+    <g fill="#e8d0ae">
+      <path d="M210 750 L223 750 L210 672 L216 672 L210 618 L210 618 L188 618 Z"/>
+      <path d="M312 575 L290 575 L290 575 L305 640 L299 640 L318 750 L342 750 Z"/>
+      <path d="M392 750 L414 750 L414 750 L426 642 L426 642 L398 642 Z"/>
+      <path d="M616 612 L602 612 L602 612 L583 680 L570 750 L590 750 Z"/>
+      <path d="M734 740 L751 740 L751 740 L724 580 L724 580 L700 580 Z"/>
+      <path d="M851 608 L823 608 L823 608 L829 668 L837 668 L839 740 L855 740 Z"/>
+      <path d="M264 902 L279 902 L272 850 L268 790 L268 790 L248 790 Z"/>
+      <path d="M430 790 L406 790 L406 790 L400 880 L392 880 L379 985 L406 985 Z"/>
+      <path d="M716 1022 L741 1022 L756 910 L748 910 L770 800 L770 800 L746 800 Z"/>
+      <path d="M978 800 L950 800 L950 800 L961 856 L968 856 L974 918 L990 918 Z"/>
+      <path d="M148 742 L1088 706 L1104 780 L1098 836 L160 804 L134 800 Z"/>
+    </g>
+  </g>
+</svg>
