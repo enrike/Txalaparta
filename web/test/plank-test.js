@@ -24,7 +24,8 @@ function readWav (file) {
 let seed = 7;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const SR = 44100;
-const dir = path.join(__dirname, '../sounds/0salazar4');
+// the SuperCollider set: it still has planks 3–5 (one sound each), which the web set dropped
+const dir = path.join(__dirname, '../../interactive_txalaparta/sounds/0salazar4');
 const S = [];   // {plank, zone, level, x, attack}
 for (const f of fs.readdirSync(dir).filter(f => /^plank\d{3}\.wav$/.test(f))) {
   const x = readWav(path.join(dir, f));
