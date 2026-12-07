@@ -701,11 +701,11 @@
   const ctxTimeOf = (p) => { const k = clockPair(); return k.c + (p - k.p) / 1000; };
   const perfTimeOf = (c) => { const k = clockPair(); return k.p + (c - k.c) * 1000; };
   async function enableMidi () {
-    if (!navigator.requestMIDIAccess) { $('midiMsg').textContent = t('MIDI is not available in this browser'); $('bMidi').disabled = true; return; }
+    if (!navigator.requestMIDIAccess) { $('midiMsg').textContent = t('MIDI is not available in this browser'); return; }
     try { midiAccess = await navigator.requestMIDIAccess(); }
     catch (e) { $('midiMsg').textContent = t('MIDI not allowed'); S.midi = false; save(); return; }
     S.midi = true; save();
-    $('midiOff').hidden = true; $('midiOn').hidden = false;
+    $('midiMsg').textContent = ''; $('midiOn').hidden = false;
     midiAccess.onstatechange = () => { fillMidi(); connectMidi(); };
     fillMidi(); connectMidi();
   }
@@ -723,9 +723,21 @@
     if (midiInPort && midiInPort !== inp) midiInPort.onmidimessage = null;
     midiInPort = inp; if (inp) inp.onmidimessage = onMidiIn;
     midiOutPort = (S.midiOut && midiAccess.outputs.get(S.midiOut)) || null;
+    showMidiOn();
     applyRouting();
   }
-  $('bMidi').onclick = enableMidi;
+  // the MIDI button in the top bar opens a small panel; the first time it asks for MIDI
+  $('bMidi').onclick = (ev) => {
+    ev.stopPropagation();
+    const pop = $('midiPop'), show = pop.hidden;
+    pop.hidden = !show;
+    if (show && !midiAccess) enableMidi();
+  };
+  $('bMidi2').onclick = $('bMidi').onclick;   // phones: the button is in the panel, below the score; the menu floats
+  $('midiPop').onclick = (ev) => ev.stopPropagation();
+  document.addEventListener('click', () => { $('midiPop').hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('midiPop').hidden = true; });
+  const showMidiOn = () => $('bMidi').classList.toggle('on', !!(midiInPort || midiOutPort));
   $('pMidiIn').onchange = () => { S.midiIn = $('pMidiIn').value; save(); connectMidi(); };
   $('pMidiOut').onchange = () => { S.midiOut = $('pMidiOut').value; save(); connectMidi(); };
   function onMidiIn (ev) {
@@ -784,7 +796,7 @@
 <h2 id="hPlanks">PLANKS: your own sounds</h2><p><b>Record my txalaparta…</b> is the easy way: hit each plank about ten times, soft to loud, and the app cuts the hits, uses them as the machine's sounds and learns to recognise which plank you hit (your hits then show one shade per plank in the score, and the machine answers with the planks you use). <b>Test recognition</b> shows which plank it hears. The set is kept in this browser; <b>Download (.zip)</b> saves it as a folder of WAV files.</p><p>You can also prepare the sounds yourself: put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
 <p>Record in a quiet room, mono, with your own sticks: several hits per spot, soft to loud, letting each one ring out. Cut each hit from just before the attack until it dies out, add a short fade-out, and normalise every file (the app sets the volume). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Full guide</a>.</p>
 <h2>SETTINGS: sessions</h2><p>A session keeps the settings, what the machine has learnt and the sound set. <b>Save</b> writes it to a JSON file and adds it to the list; <b>Import</b> adds session files; picking one in the list applies it (picking it again reloads it); <b>×</b> removes it from the list (the file is kept). <b>new session</b> starts from scratch (default settings, empty memory) and <b>reset to default</b> only resets the settings; both need two clicks. The microphone, the round trip, the volume and MIDI belong to this computer and are not saved in sessions. A sound set loaded from a folder has to be loaded again.</p>
-<h2>MIDI</h2><p><b>Enable MIDI</b> (the browser asks for permission; not available on iPhone/iPad). <b>MIDI in</b> lets you play with pads instead of the microphone: note 36 = plank 1, 37 = plank 2… <b>MIDI out</b> sends the hits as notes: you on channel 1, the machine on channel 2. <b>⤓ MIDI</b>, above the score, saves everything played since the start (or <b>Reset</b>) as a MIDI file, with the same notes and channels.</p>
+<h2>MIDI</h2><p>The <b>MIDI</b> button in the top bar opens the MIDI settings (the first time the browser asks for permission; not available on iPhone/iPad). <b>MIDI in</b> lets you play with pads instead of the microphone: note 36 = plank 1, 37 = plank 2… <b>MIDI out</b> sends the hits as notes: you on channel 1, the machine on channel 2. <b>⤓ MIDI</b>, above the score, saves everything played since the start (or <b>Reset</b>) as a MIDI file, with the same notes and channels.</p>
 <h2>Rec WAV</h2><p>Records a stereo WAV: left = microphone, right = the machine.</p>`,
     es: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
 <p>Toca la txalaparta cerca del dispositivo: la app escucha por el micrófono y toca la parte del segundo intérprete, respondiendo medio compás después de cada una de tus frases. Aprende cómo tocas mientras tocas.</p>
@@ -800,7 +812,7 @@
 <h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p><b>Grabar mi txalaparta…</b> es lo más fácil: golpea cada tabla unas diez veces, de suave a fuerte, y la app corta los golpes, los usa como sonidos de la máquina y aprende a reconocer qué tabla tocas (en la partitura tus golpes salen con un tono por tabla y la máquina responde con las tablas que usas). <b>Probar reconocimiento</b> muestra qué tabla oye. El juego se guarda en este navegador; <b>Descargar (.zip)</b> lo guarda como una carpeta de WAV.</p><p>También puedes preparar los sonidos tú: pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
 <p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.es.md" target="_blank" rel="noopener">Guía completa</a>.</p>
 <h2>AJUSTES: sesiones</h2><p>Una sesión guarda los ajustes, lo que ha aprendido la máquina y el juego de sonidos. <b>Guardar</b> la escribe en un archivo JSON y la añade a la lista; <b>Importar</b> añade archivos de sesión; al elegir una en la lista se aplica (si la eliges otra vez, se recarga); <b>×</b> la quita de la lista (el archivo no se borra). <b>nueva sesión</b> empieza de cero (ajustes por defecto, memoria vacía) y <b>valores por defecto</b> solo reinicia los ajustes; los dos necesitan dos clics. El micrófono, el ida y vuelta, el volumen y el MIDI son de este ordenador y no se guardan en las sesiones. Un juego de sonidos cargado de una carpeta hay que volver a cargarlo.</p>
-<h2>MIDI</h2><p><b>Activar MIDI</b> (el navegador pide permiso; no funciona en iPhone/iPad). <b>Entrada MIDI</b> permite tocar con pads en lugar del micrófono: nota 36 = tabla 1, 37 = tabla 2… <b>Salida MIDI</b> envía los golpes como notas: tú en el canal 1 y la máquina en el canal 2. <b>⤓ MIDI</b>, encima de la partitura, guarda todo lo tocado desde el principio (o desde <b>Reiniciar</b>) como archivo MIDI, con las mismas notas y canales.</p>
+<h2>MIDI</h2><p>El botón <b>MIDI</b> de la barra de arriba abre los ajustes MIDI (la primera vez el navegador pide permiso; no funciona en iPhone/iPad). <b>Entrada MIDI</b> permite tocar con pads en lugar del micrófono: nota 36 = tabla 1, 37 = tabla 2… <b>Salida MIDI</b> envía los golpes como notas: tú en el canal 1 y la máquina en el canal 2. <b>⤓ MIDI</b>, encima de la partitura, guarda todo lo tocado desde el principio (o desde <b>Reiniciar</b>) como archivo MIDI, con las mismas notas y canales.</p>
 <h2>Grabar WAV</h2><p>Graba un WAV estéreo: izquierda = micrófono, derecha = la máquina.</p>`,
     eu: `<h1>Txalaparta</h1><p class="muted">ixi audio · v${VERSION}</p>
 <p>Jo txalaparta gailuaren ondoan: aplikazioak mikrofonoz entzuten du eta bigarren txalapartariaren zatia jotzen du, zure esaldi bakoitzaren ondoren buelta erdira erantzunez. Jotzen duzun bitartean ikasten du nola jotzen duzun.</p>
@@ -816,7 +828,7 @@
 <h2 id="hPlanks">OHOLAK: zure soinuak</h2><p><b>Grabatu nire txalaparta…</b> da modurik errazena: jo ohol bakoitza hamar bat aldiz, leunetik gogorrera, eta aplikazioak kolpeak mozten ditu, makinaren soinu gisa erabiltzen ditu eta zein ohol jotzen duzun ezagutzen ikasten du (partituran zure kolpeak ohol bakoitzeko tonu batekin agertzen dira, eta makinak zuk erabiltzen dituzun oholekin erantzuten du). <b>Probatu ezagutza</b>k zein ohol entzuten duen erakusten du. Multzoa nabigatzaile honetan gordetzen da; <b>Deskargatu (.zip)</b> aukerak WAV karpeta gisa gordetzen du.</p><p>Soinuak zuk zeuk ere presta ditzakezu: jarri kolpe bakoitzeko fitxategi bat karpeta batean eta kargatu <b>Kargatu karpeta…</b> botoiarekin. Izenak: <code>plankPZL.wav</code> (edo .mp3…), non <b>P</b> = ohola (0–9), <b>Z</b> = oholaren gunea, muturretik erdirantz (0–4), <b>L</b> = maila, kolperik leunenetik gogorrenera (0–9). Ohol bakoitzeko gune bat eta 3–5 maila nahikoak dira.</p>
 <p>Grabatu gela isil batean, mono-n eta zure makilekin: hainbat kolpe leku bakoitzean, leunetik gogorrera, bakoitza amaitu arte jotzen utzita. Moztu kolpe bakoitza erasoaren aurretik apur bat hasita, itzali arte; jarri fade-out labur bat eta normalizatu fitxategi bakoitza (bolumena aplikazioak jartzen du). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.eu.md" target="_blank" rel="noopener">Gida osoa</a>.</p>
 <h2>EZARPENAK: saioak</h2><p>Saio batek ezarpenak, makinak ikasitakoa eta soinu multzoa gordetzen ditu. <b>Gorde</b> aukerak JSON fitxategi batean idazten du eta zerrendara gehitzen du; <b>Inportatu</b> aukerak saio fitxategiak gehitzen ditu; zerrendan bat aukeratzean aplikatzen da (berriro aukeratzen baduzu, berriz kargatzen da); <b>×</b> zerrendatik kentzen du (fitxategia ez da ezabatzen). <b>saio berria</b> hutsetik hasten da (ezarpen lehenetsiak, memoria hutsa) eta <b>balio lehenetsiak</b> ezarpenak bakarrik berrezartzen ditu; biek bi klik behar dituzte. Mikrofonoa, joan-etorria, bolumena eta MIDIa ordenagailu honenak dira eta ez dira saioetan gordetzen. Karpeta batetik kargatutako soinu multzoa berriro kargatu behar da.</p>
-<h2>MIDI</h2><p><b>Aktibatu MIDI</b> (nabigatzaileak baimena eskatzen du; ez dabil iPhone/iPad-en). <b>MIDI sarrera</b>k padekin jotzeko aukera ematen du mikrofonoaren ordez: 36 nota = 1. ohola, 37 = 2. ohola… <b>MIDI irteera</b>k kolpeak nota gisa bidaltzen ditu: zu 1. kanalean eta makina 2. kanalean. <b>⤓ MIDI</b> botoiak, partituraren gainean, hasieratik (edo <b>Berrabiarazi</b>-tik) jotako guztia MIDI fitxategi gisa gordetzen du, nota eta kanal berberekin.</p>
+<h2>MIDI</h2><p>Goiko barrako <b>MIDI</b> botoiak MIDI ezarpenak irekitzen ditu (lehen aldian nabigatzaileak baimena eskatzen du; ez dabil iPhone/iPad-en). <b>MIDI sarrera</b>k padekin jotzeko aukera ematen du mikrofonoaren ordez: 36 nota = 1. ohola, 37 = 2. ohola… <b>MIDI irteera</b>k kolpeak nota gisa bidaltzen ditu: zu 1. kanalean eta makina 2. kanalean. <b>⤓ MIDI</b> botoiak, partituraren gainean, hasieratik (edo <b>Berrabiarazi</b>-tik) jotako guztia MIDI fitxategi gisa gordetzen du, nota eta kanal berberekin.</p>
 <h2>Grabatu WAV</h2><p>WAV estereo bat grabatzen du: ezkerrean mikrofonoa, eskuinean makina.</p>`,
   };
   function renderHelp () { $('helpIn').innerHTML = (HELP[I18N.lang] || HELP.en) + `<p><button class="btn" id="bHelpClose">OK</button></p>`; $('bHelpClose').onclick = () => $('help').classList.remove('show'); }
