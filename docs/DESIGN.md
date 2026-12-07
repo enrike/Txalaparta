@@ -255,7 +255,8 @@ started or since *Reset*.
    player.
 3. Unified calibration (record plank hits → samples + plank recognition).
 4. Sessions, three languages, help, MIDI, score export.
-5. JUCE version (desktop standalone + VST3/AU/LV2).
+5. JUCE version (desktop standalone + VST3/AU/LV2): **on hold** (D36). The web app may be all
+   that is needed.
 
 ## 4. Feasibility test results (web/test)
 
