@@ -59,7 +59,7 @@
     'MIDI in: microphone off': 'entrada MIDI: micrófono apagado',
     'midi-info': 'Entrada: pads, nota 36 = tabla 1 y hacia arriba (en lugar del micrófono). Salida: los golpes como notas, humano en el canal 1 y máquina en el canal 2.',
     'Export the score as a MIDI file': 'Exportar la partitura como archivo MIDI', 'Nothing to export yet': 'Todavía no hay nada que exportar',
-    'Score exported': 'Partitura exportada',
+    'Score exported': 'Partitura exportada', 'End: two rests in a row': 'Fin: dos silencios seguidos',
   };
   const EU = {
     'Listen': 'Entzun', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
@@ -119,7 +119,7 @@
     'MIDI in: microphone off': 'MIDI sarrera: mikrofonoa itzalita',
     'midi-info': 'Sarrera: padak, 36 nota = 1. ohola eta gorantz (mikrofonoaren ordez). Irteera: kolpeak nota gisa, gizakia 1. kanalean eta makina 2. kanalean.',
     'Export the score as a MIDI file': 'Esportatu partitura MIDI fitxategi gisa', 'Nothing to export yet': 'Oraindik ez dago ezer esportatzeko',
-    'Score exported': 'Partitura esportatuta',
+    'Score exported': 'Partitura esportatuta', 'End: two rests in a row': 'Amaiera: bi isilune jarraian',
   };
   const tables = { en: {}, es: ES, eu: EU };
   let lang = 'en';

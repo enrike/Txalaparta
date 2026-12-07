@@ -59,7 +59,9 @@ input[type=range]{accent-color:var(--dark)}
 .card h3{margin:0 0 6px;font-size:11px;font-weight:400;color:var(--muted);letter-spacing:.04em}
 .row{display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap}
 .row>label:first-child{width:92px;color:var(--ink2)}
-.togs .tog,.togs .tog>*{flex:none;white-space:nowrap}.row.togs>label:first-child{width:auto}.row.sess label{color:var(--ink2)}#bScoreMidi{margin-left:auto}
+.togs .tog,.togs .tog>*{flex:none;white-space:nowrap}.row.togs>label:first-child{width:auto}.row.sess label{color:var(--ink2)}
+#midiCard{display:none}
+#midiPop{position:absolute;top:calc(100% + 4px);right:10px;width:290px;max-width:calc(100vw - 20px);background:#fff;border:1px solid var(--border);border-radius:6px;box-shadow:0 6px 20px #0002;padding:10px;z-index:40}#bScoreMidi{margin-left:auto}
 .row select{flex:1;min-height:26px;border:1px solid var(--border);border-radius:4px;background:#fff}
 .sl{display:grid;grid-template-columns:92px minmax(0,1fr) 52px;gap:6px;align-items:center;margin:4px 0}
 .sl label{color:var(--ink2)}.sl output{font:11.5px var(--mono);text-align:right;color:var(--ink2)}
@@ -84,6 +86,7 @@ input[type=range]{accent-color:var(--dark)}
 #start.hide{display:none}
 /* phone: compact top bar and status, the score is what matters */
 @media(max-width:560px){
+#bMidi{display:none}#midiCard{display:block}#midiPop{position:fixed;top:50%;left:50%;right:auto;transform:translate(-50%,-50%);width:calc(100vw - 32px)}
 #top{gap:4px;padding:4px 6px}#top a.site,#top .ver,.full{display:none}.short{display:inline}#top .sp{display:none}#top img{height:18px}
 #top .btn,.lang{min-height:28px;padding:2px 7px;font-size:12.5px}.meter{width:26px}#vol{width:44px!important}.lang{max-width:76px}.master{padding:2px 5px;gap:4px}
 #main{padding:6px;gap:6px}#stage{gap:8px}#status{gap:5px}
@@ -109,6 +112,15 @@ input[type=range]{accent-color:var(--dark)}
     <span class="mlab" data-t="Vol"></span><input type="range" id="vol" min="0" max="1.5" step="0.01" value="1" style="width:60px">
   </div>
   <button class="btn rec" id="bRec" data-t="Rec WAV"></button>
+  <button class="btn" id="bMidi" data-tt="Enable MIDI">MIDI</button>
+  <div id="midiPop" hidden>
+    <div class="muted" id="midiMsg"></div>
+    <div id="midiOn" hidden>
+      <div class="row"><label data-t="MIDI in"></label><select id="pMidiIn"></select></div>
+      <div class="row"><label data-t="MIDI out"></label><select id="pMidiOut"></select></div>
+      <div class="muted" style="font-size:11.5px" data-t="midi-info"></div>
+    </div>
+  </div>
   <select id="pLang" class="lang" data-tt="Language"></select>
   <button class="btn" id="bHelp" data-tt="Help"><span class="full" data-t="Help"></span><span class="short">?</span></button>
 </div>
@@ -177,14 +189,6 @@ input[type=range]{accent-color:var(--dark)}
       <div class="row"><button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
       <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bDefault" data-t="Default sounds"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
-    <div class="card"><h3>MIDI</h3>
-      <div class="row" id="midiOff"><button class="btn small" id="bMidi" data-t="Enable MIDI"></button><span class="muted" id="midiMsg"></span></div>
-      <div id="midiOn" hidden>
-        <div class="row"><label data-t="MIDI in"></label><select id="pMidiIn"></select></div>
-        <div class="row"><label data-t="MIDI out"></label><select id="pMidiOut"></select></div>
-        <div class="muted" style="font-size:11.5px" data-t="midi-info"></div>
-      </div>
-    </div>
     <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
@@ -192,6 +196,7 @@ input[type=range]{accent-color:var(--dark)}
       <div class="sl"><label data-t="Follows the machine"></label><input type="range" id="vFollow" min="0" max="1" step="0.05" value="0.6"><output id="oFollow"></output></div>
       <label class="tog"><input type="checkbox" id="vDirect"><span data-t="Direct (no speaker)"></span></label>
     </div>
+    <div class="card" id="midiCard"><h3>MIDI</h3><div class="row"><button class="btn small" id="bMidi2">MIDI…</button></div></div>
   </div>
 </div>
 
@@ -200,20 +205,20 @@ input[type=range]{accent-color:var(--dark)}
 <div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
-<script>window.TXALA_V = '9f47174';</script>
-<script src="i18n.js?v=9f47174"></script>
-<script src="../engine/tempo.js?v=9f47174"></script>
-<script src="../engine/memory.js?v=9f47174"></script>
-<script src="../engine/samples.js?v=9f47174"></script>
-<script src="../engine/virtual-player.js?v=9f47174"></script>
-<script src="../engine/engine.js?v=9f47174"></script>
-<script src="../engine/planks.js?v=9f47174"></script>
-<script src="../engine/calib.js?v=9f47174"></script>
-<script src="../engine/midifile.js?v=9f47174"></script>
-<script src="../engine/session.js?v=9f47174"></script>
-<script src="../audio/detector-worklet.js?v=9f47174"></script>
-<script src="views.js?v=9f47174"></script>
-<script src="calibrate.js?v=9f47174"></script>
-<script src="app.js?v=9f47174"></script>
+<script>window.TXALA_V = 'd1fe226';</script>
+<script src="i18n.js?v=d1fe226"></script>
+<script src="../engine/tempo.js?v=d1fe226"></script>
+<script src="../engine/memory.js?v=d1fe226"></script>
+<script src="../engine/samples.js?v=d1fe226"></script>
+<script src="../engine/virtual-player.js?v=d1fe226"></script>
+<script src="../engine/engine.js?v=d1fe226"></script>
+<script src="../engine/planks.js?v=d1fe226"></script>
+<script src="../engine/calib.js?v=d1fe226"></script>
+<script src="../engine/midifile.js?v=d1fe226"></script>
+<script src="../engine/session.js?v=d1fe226"></script>
+<script src="../audio/detector-worklet.js?v=d1fe226"></script>
+<script src="views.js?v=d1fe226"></script>
+<script src="calibrate.js?v=d1fe226"></script>
+<script src="app.js?v=d1fe226"></script>
 </body>
 </html>

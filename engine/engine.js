@@ -55,6 +55,9 @@ class Engine {
     this.gapEMA = null;                    // human gap between hits inside a phrase
     this.dbs = [];                         // recent human hit levels (dB)
     this.levels = [];                      // recent human phrase levels (0–1)
+    this.plankPhrases = [];                // planks of the recent human phrases (when they are recognised)
+    this.plankTarget = null;               // plank used by a plank proposal
+    this.lastAnswer = null;                // number of hits of the machine's last answer
     this.hs = 0.8; this.ms = 0.8;          // surprise (bits, smoothed) of human / machine phrases
     this.pendingDecision = false;
     this.machine = { base: 2, lastByN: {}, recent: [] };
@@ -144,7 +147,7 @@ class Engine {
 
   trackLevel (amp) {
     this.dbs.push(20 * Math.log10(Math.max(amp || 0, 1e-6)));
-    if (this.dbs.length > 64) this.dbs.shift();
+    if (this.dbs.length > 400) this.dbs.shift();   // a few minutes: a slow crescendo is not absorbed
   }
 
   // level 0–1 of a hit relative to the player's own range (automatic dynamics)
@@ -184,6 +187,13 @@ class Engine {
   }
 
   hutsune (exp, now) {
+    // two rests in a row (the machine's, then the human's) mean the end of the piece
+    // (Hurtado, Magnusson and Rekalde 2019, rule 4; D35)
+    if (this.lastAnswer === 0) {
+      this.reset();
+      this.emit('reset', { reason: 'end', t: exp });
+      return;
+    }
     this.tempo.onHutsune();
     this.bar++;
     this.emit('hutsune', { t: exp, bar: this.bar });
@@ -219,6 +229,8 @@ class Engine {
     this.lastHuman = phrase;
     this.updateBase();
     if (phrase.level !== null) { this.levels.push(phrase.level); if (this.levels.length > 16) this.levels.shift(); }
+    const pl = phrase.hits.map(h => h.plank).filter(x => x !== undefined && x !== null);
+    if (pl.length) { this.plankPhrases.push(pl); if (this.plankPhrases.length > 16) this.plankPhrases.shift(); }
     this.checkProposal(phrase);
   }
 
@@ -226,7 +238,7 @@ class Engine {
   // Called when a human phrase starts (or a hutsune is found). As in the original, the
   // answer is decided now, from the phrases before this one (decision D3).
   answerTo (start) {
-    if (!this.params.answer || !this.P || this.lastHuman === null) return;
+    if (!this.params.answer || !this.P || this.lastHuman === null) { this.lastAnswer = null; return; }
     const now = Math.max(this.now ?? start, start);
     let X = start + (this.params.timing + this.tdOffset) * this.P;
     const late = X - this.params.roundTrip < now + 0.015;
@@ -241,6 +253,7 @@ class Engine {
     this.ms = 0.75 * this.ms + 0.25 * own;
     this.machine.recent.push(d.n); if (this.machine.recent.length > 8) this.machine.recent.shift();
     const role = this.ms > this.hs ? 'errena' : 'txakun';
+    this.lastAnswer = d.n;   // what the machine plays in this bar, just before the human's next turn
     const hits = d.n ? this.realise(d) : [];
     for (const h of hits) {
       const t = X + h.dt;
@@ -260,12 +273,12 @@ class Engine {
 
   decide () {
     const mode = this.params.mode, ctx = this.context(), lastH = ctx[ctx.length - 1];
-    this.tdOffset = 0; this.velScale = 1;
+    this.tdOffset = 0; this.velScale = 1; this.plankTarget = null;
     const fix00 = (n) => (n === 0 && lastH === 0 ? 2 : n);
     const surprise = (n) => this.vom.surprise(ctx, n);
     if (mode === 'imitation') {
-      const n = this.lastHuman ? this.lastHuman.n : 2;
-      return { n, mode, copy: this.lastHuman, surprise: surprise(n) };
+      const n = fix00(this.lastHuman ? this.lastHuman.n : 2);   // never two rests in a row
+      return { n, mode, copy: n === (this.lastHuman && this.lastHuman.n) ? this.lastHuman : null, surprise: surprise(n) };
     }
     if (this.fixed[mode]) {
       const n = fix00(sample(this.fixed[mode].predict(ctx), this.rng));
@@ -287,6 +300,7 @@ class Engine {
       pr.bars++;
       if (pr.type === 'tempo') this.tdOffset = pr.bars <= 4 ? -0.03 * Math.min(pr.bars, 3) : 0;
       if (pr.type === 'intensity') this.velScale = pr.target;
+      if (pr.type === 'planks') this.plankTarget = pr.target;
       const n = pr.type === 'figure' ? pr.target : this.machine.base;
       return { n, mode: 'propose', surprise: surprise(n) };
     }
@@ -308,10 +322,18 @@ class Engine {
     return { n, mode: 'follow', surprise: surprise(n) };
   }
 
+  // Players look for consensus on tempo, gap and dynamics, and diverge in the number of hits
+  // and the planks (Hurtado, Magnusson and Rekalde 2019, rule 10): so most proposals are
+  // figures or planks, few are tempo or intensity (D34).
   newProposal (p) {
-    const r = this.rng();
+    let r = this.rng();
     const human = this.lastHuman ? this.lastHuman.n : 2;
-    if (r < 0.5) {   // a figure: a number of hits that is possible but not the usual one
+    if (r >= 0.55 && r < 0.8) {   // planks: one the human hardly uses lately
+      const pr = this.plankProposal();
+      if (pr) return pr;
+      r = 0;                       // planks not known: a figure instead
+    }
+    if (r < 0.8) {   // a figure: a number of hits that is possible but not the usual one
       const opts = [1, 2, 3, 4].filter(n => n !== this.machine.base && n !== human && p[n] < 0.35);
       if (!opts.length) return null;
       const target = opts[Math.floor(this.rng() * opts.length)];
@@ -320,9 +342,19 @@ class Engine {
       const rate = hum.length ? hum.filter(x => x === target).length / hum.length : 0;
       return { type: 'figure', target, bars: 0, rate, adopted: 0, seen: 0 };
     }
-    if (r < 0.8) return { type: 'tempo', target: -0.03, bars: 0, startP: this.P, seen: 0 };
+    if (r < 0.9) return { type: 'tempo', target: -0.03, bars: 0, startP: this.P, seen: 0 };
     const lvl = this.levelEMA();
     return { type: 'intensity', target: lvl !== null && lvl > 0.6 ? 0.7 : 1.35, bars: 0, startLevel: lvl, seen: 0 };
+  }
+
+  plankProposal () {
+    const np = this.params.numPlanks, ph = this.plankPhrases.slice(-12);
+    if (np < 2 || ph.length < 6) return null;
+    const share = (k) => ph.filter(x => x.includes(k)).length / ph.length;   // phrases that use plank k
+    const opts = Array.from({ length: Math.min(np, 6) }, (_, k) => k).filter(k => share(k) < 0.25);
+    if (!opts.length) return null;
+    const target = opts[Math.floor(this.rng() * opts.length)];
+    return { type: 'planks', target, bars: 0, rate: share(target), adopted: 0, seen: 0 };
   }
 
   levelEMA () {   // mean level of the last 4 human phrases
@@ -336,10 +368,13 @@ class Engine {
     if (!pr || pr.bars === 0) return;
     pr.seen++;
     if (pr.type === 'figure' && phrase.n === pr.target) pr.adopted++;
+    if (pr.type === 'planks' && phrase.hits.some(h => h.plank === pr.target)) pr.adopted++;
     if (pr.type === 'intensity' && phrase.level !== null) (pr.during = pr.during || []).push(phrase.level);
     if (pr.seen < (pr.type === 'tempo' ? 6 : 5)) return;
     let accepted = false;
     if (pr.type === 'figure') accepted = pr.adopted >= 1 && pr.adopted / pr.seen >= pr.rate + 0.2;
+    // one stray hit on a plank is easily chance (or a bit of the machine's own sound): two phrases
+    if (pr.type === 'planks') accepted = pr.adopted >= 2 && pr.adopted / pr.seen >= pr.rate + 0.2;
     if (pr.type === 'tempo') accepted = this.P < pr.startP * 0.975;
     if (pr.type === 'intensity' && pr.startLevel !== null && pr.during && pr.during.length >= 2) {
       const late = pr.during.slice(-2), m = (late[0] + late[1]) / 2;
@@ -372,6 +407,14 @@ class Engine {
     } else {
       hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
     }
+    // dynamics: the shape of the phrase, at the human's current level (consensus, D34)
+    const lvl = this.levelEMA();
+    if (lvl !== null && n > 0) {
+      const mean = hits.reduce((a, h) => a + h.vel, 0) / n;
+      for (const h of hits) h.vel += lvl - mean;
+    }
+    // a plank proposal: the new plank on the last hit (and the only one of a single hit)
+    if (this.plankTarget !== null && n > 0) hits[n - 1].plank = this.plankTarget;
     // the phrase must end before the human's next phrase is due (leave 15 % of the bar)
     if (n > 1 && this.P) {
       const room = (1 - this.params.timing - this.tdOffset - 0.15) * this.P, span = hits[n - 1].dt;

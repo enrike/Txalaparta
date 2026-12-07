@@ -18,6 +18,8 @@ class VirtualPlayer {
       coupling: 0,          // 0–1, how much it follows the machine's timing
       numPlanks: 3,
       level: 0.55,          // 0–1 loudness
+      levelRamp: 0,         // level change per minute (a crescendo or diminuendo)
+      planks: null,         // how much it likes each plank (default: all the same)
     }, opts);
     this.style = this.o.style.slice();
     this.P = 60 / this.o.bpm;
@@ -26,12 +28,16 @@ class VirtualPlayer {
     this.lastStart = null;
     this.starts = [];
     this.machineN = null; this.machineRun = 0;
+    this.plankW = (this.o.planks || new Array(this.o.numPlanks).fill(1)).slice();   // how much it likes each plank
+    this.machinePlank = null; this.plankRun = 0;
   }
 
   // plans the next phrase: {start, n, hits:[{t, amp, plank}]}; call when its start is near
   plan () {
     // adopted habits fade slowly back to the player's own style
     this.style = this.style.map((v, i) => 0.95 * v + 0.05 * this.o.style[i]);
+    this.plankW = this.plankW.map((v, i) => 0.95 * v + 0.05 * (this.o.planks ? this.o.planks[i] : 1));
+    this.level = Math.max(0.05, Math.min(1, this.level + this.o.levelRamp * this.P / 60));
     const o = this.o, start = this.next + (this.rng() - 0.5) * 2 * o.jitter;
     let n;
     if (this.rng() < o.improvise) n = Math.floor(this.rng() * 5);
@@ -41,7 +47,7 @@ class VirtualPlayer {
     const hits = [];
     for (let i = 0; i < n; i++) {
       const lvl = Math.max(0.05, Math.min(1, this.level + (i === 0 ? 0.12 : 0) + (this.rng() - 0.5) * 0.15));
-      hits.push({ t: start + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: Math.floor(this.rng() * o.numPlanks) });
+      hits.push({ t: start + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: pick(this.plankW, this.rng) });
     }
     this.lastStart = this.next;
     this.starts.push(this.next); if (this.starts.length > 4) this.starts.shift();
@@ -51,7 +57,7 @@ class VirtualPlayer {
   }
 
   // the machine played a phrase of n hits starting at `start` (real time), mean velocity vel
-  hear (start, n, vel) {
+  hear (start, n, vel, planks) {
     const o = this.o;
     // compare with the phrase of its own that this answer follows (later ones may be planned already)
     const mine = this.starts.filter(x => x <= start).pop();
@@ -68,6 +74,13 @@ class VirtualPlayer {
         this.style = this.style.map((v, i) => 0.3 * v + (i === n ? 0.7 : 0));
       }
       if (vel !== undefined && Math.abs(vel - this.level) > 0.12 && this.rng() < o.follow) this.level += 0.5 * (vel - this.level);
+      // a plank the machine keeps playing that it hardly uses: it takes it up
+      const last = planks && planks.length ? planks[planks.length - 1] : null;
+      if (last !== null && last < this.plankW.length) {
+        this.plankRun = last === this.machinePlank ? this.plankRun + 1 : 1; this.machinePlank = last;
+        const share = this.plankW[last] / this.plankW.reduce((a, b) => a + b, 0);
+        if (this.plankRun >= 2 && share < 0.2 && this.rng() < o.follow) this.plankW[last] += 3 * Math.max(...this.plankW);
+      }
     }
   }
 }
