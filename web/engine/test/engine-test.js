@@ -77,12 +77,15 @@ const { simulate, evs, median } = require('./sim.js');
   const trueBpm = 60 / log.human[log.human.length - 3].P;
   check('tempo follows an accelerating player', Math.abs(60 / eng.P - trueBpm) < 4, (60 / eng.P).toFixed(1) + ' vs ' + trueBpm.toFixed(1) + ' bars/min');
 }
-{ // imitation mode answers the previous phrase's size (decision D3)
+{ // imitation mode repeats the human phrase it answers: the one of this bar when there is time
+  // to hear it, else the previous one (D44)
   const { log } = simulate({ seconds: 90, seed: 6, params: { mode: 'imitation' }, player: { style: [0, 0.3, 0.4, 0.3, 0] } });
   const ans = evs(log, 'answer').filter(a => a.bar > 3), ends = evs(log, 'phraseEnd');
   let ok = 0;
-  for (const a of ans) { const prev = ends.filter(e => e.bar === a.bar - 1)[0]; if (prev && prev.n === a.n) ok++; }
-  check('imitation repeats the previous human phrase', ok >= ans.length * 0.9, ok + ' / ' + ans.length);
+  for (const a of ans) { const src = ends.filter(e => e.bar === (a.to === 'previous' ? a.bar - 1 : a.bar))[0]; if (src && src.n === a.n) ok++; }
+  const cur = ans.filter(a => a.to !== 'previous').length;
+  check('imitation repeats the human phrase it answers', ok >= ans.length * 0.9, ok + ' / ' + ans.length);
+  check('the machine answers the phrase of this bar when there is time', cur >= ans.length * 0.8, cur + ' / ' + ans.length);
 }
 { // memory: the human always answers with a fixed rule; the machine learns to answer the same way
   const rule = { 1: 3, 2: 2, 3: 1, 4: 2, 0: 2 };
@@ -252,16 +255,20 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   check('holes: empty first places are recognised', leadN > 10 && leadOk >= leadN * 0.85, leadOk + ' / ' + leadN);
   const Pm = median(evs(log, 'phraseStart').slice(-40).map(e => e.P));
   check('holes: the tempo is kept', Math.abs(Pm * 70 / 60 - 1) < 0.03, (60 / Pm).toFixed(1) + ' bars/min (true 70)');
-  // the machine copies the shape: its late answers follow late human phrases
+  // the machine copies the shape: its late answers follow human phrases with an empty first place
+  const endsAll = evs(log, 'phraseEnd'), ansAll = evs(log, 'answer');
   let lateM = 0, lateMok = 0;
   for (const m of log.machine.filter(x => x.bar > 6)) {
-    const hs = log.human.filter(x => x.start < m.start);
-    const h = hs[hs.length - 1], prev = hs[hs.length - 2];
-    if (!h || !prev) continue;
+    const hs = log.human.filter(x => x.start < m.start), h = hs[hs.length - 1];
+    const a = ansAll.find(x => x.bar === m.bar);
+    if (!h || !a) continue;
+    const src = endsAll.find(e => e.bar === (a.to === 'previous' ? m.bar - 1 : m.bar));
     const off = m.start - (h.start + 0.5 * h.P);
-    if (off > 0.06) { lateM++; if (prev.n === m.hits.length && prev.detStart - 0.05 - prev.start > 0.06) lateMok++; }
+    // a late first hit not taken as an empty place (the second of two in a row) delays the turn
+    if (h.detStart !== null && h.detStart - 0.05 - h.start > 0.04 && !(src && src.lead > 0.03)) continue;
+    if (off > 0.06) { lateM++; if (src && src.n === m.hits.length && src.lead > 0.03) lateMok++; }
   }
-  check('holes: the machine plays empty first places back', lateM > 5 && lateMok >= lateM * 0.8, lateMok + ' / ' + lateM + ' late answers copy a late human phrase');
+  check('holes: the machine plays empty first places back', lateM > 5 && lateMok >= lateM * 0.8, lateMok + ' / ' + lateM + ' late answers copy a human phrase with an empty first place');
 }
 
 { // score export: MIDI file with one track per player, times kept in seconds

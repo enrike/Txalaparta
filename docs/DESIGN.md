@@ -51,7 +51,7 @@ machine answers a "0".
 | # | Problem |
 |---|---------|
 | 1 | The machine hears itself through the speakers; self-cancellation code is commented out. |
-| 2 | With `answerpriority=false` (fixed; its button is commented out) the answer is computed at the *start* of the human phrase from the *previous* phrase. Kept as is for now (decision D3). |
+| 2 | With `answerpriority=false` (fixed; its button is commented out) the answer is computed at the *start* of the human phrase from the *previous* phrase. Kept at first (D3); now the answer follows the phrase of the same bar when there is time (D44). |
 | 3 | `playhit` picks a zone among the non-empty ones but indexes the unfiltered list: wrong/empty zone when there are gaps. |
 | 4 | A detected plank with no samples (e.g. plank 4 with a 3-plank set) fails. |
 | 5 | `matchplank` skips empty calibration slots, so plank indices shift. |
