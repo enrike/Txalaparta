@@ -221,6 +221,27 @@
     micErr = '';
     if (ctx) micStatus();
   }
+  // in the background (another app, the phone locked, the app closed but kept alive by the
+  // browser) the microphone is released, so the system's microphone indicator goes off, and the
+  // audio stops; back in front, both come back and the machine starts listening afresh
+  let away = false;
+  async function goAway () {
+    if (!ctx || away) return;
+    away = true;
+    closeMic();
+    if (recording) { $('bRec').click(); await new Promise(r => setTimeout(r, 300)); }   // the recording is saved
+    await ctx.suspend().catch(() => {});
+  }
+  async function comeBack () {
+    if (!ctx || !away) return;
+    away = false;
+    await ctx.resume().catch(() => {});
+    if (eng) { eng.reset(); machineBars.clear(); midiQ.length = 0; }
+    if (!noMic()) await openMic(S.device).catch(micError);
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? goAway() : comeBack());
+  window.addEventListener('pagehide', goAway);
+  window.addEventListener('pageshow', () => { if (!document.hidden) comeBack(); });
   const sendDetParams = () => det && det.port.postMessage({ type: 'params', params: { delta: S.delta, floorDb: S.floorDb } });
 
   // ---------------------------------------------------------------- samples
