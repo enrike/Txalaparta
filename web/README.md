@@ -36,6 +36,10 @@ node web/app/build-single.js txalaparta.html
 The virtual player (side panel) plays a simulated human; with *Direct* it goes straight into
 the detector, so the app can be tried without a txalaparta or a microphone.
 
+The published app (`publish.sh`) is installable (`app/manifest.webmanifest`, icons in
+`app/icons/`) and works offline once opened: `app/sw.js` keeps the page, scripts and sounds
+(network first for the page, cache first for the rest; a new cache for every publication).
+
 ## Tests
 
 ```bash

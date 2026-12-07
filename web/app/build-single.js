@@ -13,6 +13,9 @@ let html = read('index.html').toString('utf8');
 // inline every local script, in order
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (m, src) =>
   '<script>\n' + read(src).toString('utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>');
+// no manifest in a single file; the icon goes inside
+html = html.replace(/<link rel="manifest"[^>]*>\n?/, '').replace(/<link rel="apple-touch-icon"[^>]*>\n?/, '')
+  .replace('href="icons/icon-192.png"', 'href="data:image/png;base64,' + read('icons/icon-192.png').toString('base64') + '"');
 html = html.replace('src="ixi_logo.gif"', 'src="data:image/gif;base64,' + read('ixi_logo.gif').toString('base64') + '"');
 html = html.replace('</head>', '<script>window.TXALA_EMBED = ' + JSON.stringify(embed) + ';</script>\n</head>');
 const out = process.argv[2] || path.join(dir, 'txalaparta.html');

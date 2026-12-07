@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Txalaparta app icon: two planks on trestles and two sticks (makilak). SPDX-License-Identifier: GPL-3.0-or-later -->
+  <rect width="512" height="512" fill="#1e293b"/>
+  <g fill="#d6a46a" stroke="#7c4a1e" stroke-width="6">
+    <rect x="70" y="250" width="372" height="44" rx="8"/>
+    <rect x="70" y="318" width="372" height="44" rx="8"/>
+  </g>
+  <g stroke="#94a3b8" stroke-width="16" stroke-linecap="round">
+    <line x1="130" y1="362" x2="105" y2="430"/><line x1="130" y1="362" x2="155" y2="430"/>
+    <line x1="382" y1="362" x2="357" y2="430"/><line x1="382" y1="362" x2="407" y2="430"/>
+  </g>
+  <g stroke="#be123c" stroke-width="22" stroke-linecap="round">
+    <line x1="200" y1="96" x2="222" y2="232"/>
+  </g>
+  <g stroke="#2563eb" stroke-width="22" stroke-linecap="round">
+    <line x1="312" y1="110" x2="290" y2="232"/>
+  </g>
+</svg>

@@ -7,7 +7,9 @@ set -e
 cd "$(dirname "$0")"
 out="$1"; v=$(git rev-parse --short HEAD)
 mkdir -p "$out/app" "$out/engine" "$out/audio" "$out/sounds"
-cp app/app.js app/views.js app/i18n.js app/calibrate.js app/ixi_logo.gif "$out/app/"
+cp app/app.js app/views.js app/i18n.js app/calibrate.js app/ixi_logo.gif app/manifest.webmanifest "$out/app/"
+mkdir -p "$out/app/icons"; cp app/icons/*.png app/icons/icon.svg "$out/app/icons/"
+sed "s|^const V = 'dev';|const V = '$v';|" app/sw.js > "$out/app/sw.js"   # a new cache for every publication
 cp engine/*.js "$out/engine/"
 cp audio/detector-worklet.js "$out/audio/"
 rm -rf "$out/sounds/0salazar4-mp3"; cp -r sounds/0salazar4-mp3 "$out/sounds/"
