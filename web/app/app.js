@@ -464,13 +464,14 @@
     if (m.type === 'recdata') { recL.push(m.l); recR.push(m.r); }
     if (m.type === 'recdone') finishRec();
   }
+  const recLabel = () => { $('recFull').textContent = t(recording ? 'Stop rec' : 'Rec WAV'); $('recShort').textContent = recording ? '■ WAV' : '● WAV'; $('bRec').dataset.tt = recording ? 'Stop rec' : 'Rec WAV'; };
   $('bRec').onclick = () => {
     if (!ctx) return;
     recording = !recording;
     if (recording) { recL = []; recR = []; }
     rec.port.postMessage({ type: 'rec', on: recording });
     $('bRec').classList.toggle('on', recording);
-    $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
+    recLabel();
   };
   function finishRec () {
     const n = recL.reduce((a, b) => a + b.length, 0);
@@ -774,7 +775,7 @@
   langSel.onchange = () => { I18N.setLang(langSel.value); relabel(); };
   function relabel () {
     $('bVP').textContent = t(vp ? 'Stop' : 'Play');
-    $('bRec').textContent = t(recording ? 'Stop rec' : 'Rec WAV');
+    recLabel();
     showMem(); renderHelp();
     showSet(); if (globalThis.TxalaCalib) TxalaCalib.relabel();
     showSessions(); fillMidi();

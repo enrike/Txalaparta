@@ -1,30 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Txalaparta app icon, after Néstor Basterretxea's txalaparta sculpture (c. 1963): a long
-       log on stakes with upright sticks. SPDX-License-Identifier: GPL-3.0-or-later -->
+       beam crossed by upright sticks, seen flat from the front. SPDX-License-Identifier: GPL-3.0-or-later -->
   <rect width="512" height="512" fill="#1e293b"/>
-  <!-- stakes under the log -->
-  <g stroke="#8a5a2b" stroke-width="13" stroke-linecap="round">
-    <line x1="118" y1="250" x2="100" y2="392"/>
-    <line x1="250" y1="268" x2="262" y2="412"/>
-    <line x1="372" y1="285" x2="388" y2="430"/>
+  <g fill="#e2d3b8">
+    <rect x="92"  y="150" width="20" height="236" transform="rotate(-6 102 268)"/>
+    <rect x="160" y="118" width="20" height="214"/>
+    <rect x="226" y="176" width="20" height="236" transform="rotate(4 236 294)"/>
+    <rect x="294" y="128" width="20" height="196" transform="rotate(-3 304 226)"/>
+    <rect x="360" y="160" width="20" height="246"/>
+    <rect x="414" y="196" width="20" height="150" transform="rotate(7 424 271)"/>
   </g>
-  <!-- upright sticks, behind the log -->
-  <g fill="#e2c08d" stroke="#7c4a1e" stroke-width="4">
-    <rect x="72" y="126" width="16" height="120" rx="3" transform="rotate(-4 80 246)"/>
-    <rect x="128" y="96" width="18" height="160" rx="3" transform="rotate(-9 137 256)"/>
-    <rect x="186" y="150" width="15" height="110" rx="3" transform="rotate(3 193 260)"/>
-    <rect x="242" y="112" width="18" height="156" rx="3" transform="rotate(-2 251 268)"/>
-    <rect x="306" y="168" width="15" height="108" rx="3" transform="rotate(5 313 276)"/>
-    <rect x="364" y="120" width="18" height="164" rx="3" transform="rotate(-6 373 284)"/>
-  </g>
-  <!-- the log, slightly falling to the right, with its cut end -->
-  <path d="M44 226 Q240 240 430 262 L430 334 Q240 314 44 292 Q34 259 44 226 Z"
-        fill="#b07a45" stroke="#5c3412" stroke-width="6" stroke-linejoin="round"/>
-  <g fill="none" stroke="#7c4a1e" stroke-width="4" stroke-linecap="round" opacity=".7">
-    <path d="M70 248 Q200 262 330 276"/><path d="M110 282 Q240 294 380 310"/>
-  </g>
-  <ellipse cx="432" cy="298" rx="30" ry="37" fill="#d6a46a" stroke="#5c3412" stroke-width="6"/>
-  <g fill="none" stroke="#9a6533" stroke-width="3.5">
-    <ellipse cx="432" cy="298" rx="19" ry="24"/><ellipse cx="432" cy="298" rx="8" ry="11"/>
-  </g>
+  <rect x="56" y="240" width="400" height="56" fill="#b9814a"/>
 </svg>
