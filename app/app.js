@@ -415,13 +415,23 @@
     steady: { style: [0.01, 0.06, 0.85, 0.06, 0.02], improvise: 0 },
     varied: { style: [0.04, 0.18, 0.5, 0.2, 0.08], improvise: 0.04 },
     wild: { style: [0.1, 0.2, 0.3, 0.25, 0.15], improvise: 0.35 },
+    // rhythms measured in the txalaparta videos (figures and how often they come)
+    txakun: { pattern: [2] },
+    hutsune: { pattern: [2, 2, 0, 2, 0, 2, 0, 2] },
+    ttan: { style: [0, 0.4, 0.6, 0, 0], lateSingle: true },
+    tukutun: { style: [0, 0, 0.74, 0.26, 0] },
+    takataka: { style: [0, 0, 0.6, 0, 0.4] },
+    lauko: { pattern: [2], gap: 0.25 },
   };
+  // the options of a style for the virtual player
+  const styleOpts = (st) => ({ style: st.style || [0, 0, 1, 0, 0], improvise: st.improvise || 0,
+    pattern: st.pattern || null, gap: st.gap || null, lateSingle: !!st.lateSingle });
   let vp = null, vpNext = null;
   const directMode = () => !!(vp && S.vDirect);
   function vpStart () {
     const st = STYLES[S.vStyle] || STYLES.varied;
-    vp = new VirtualPlayer({ bpm: S.vBpm, style: st.style, improvise: st.improvise, follow: S.vFollow,
-      coupling: 0.5 * S.vFollow, numPlanks, start: ctx.currentTime + 0.6 });
+    vp = new VirtualPlayer(Object.assign(styleOpts(st), { bpm: S.vBpm, follow: S.vFollow,
+      coupling: 0.5 * S.vFollow, numPlanks, start: ctx.currentTime + 0.6 }));
     vpNext = vp.plan();
     $('bVP').textContent = t('Stop'); $('bVP').className = 'btn small on';
     applyRouting();
@@ -584,7 +594,7 @@
   $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!noMic()) openMic(S.device).catch(micError); };
   bindSlider('vBpm', 'vBpm', 'oBpm', () => { if (vp) vp.P = 60 / S.vBpm; });
   $('vStyle').value = S.vStyle;
-  const vpStyle = () => { if (vp) { const st = STYLES[S.vStyle] || STYLES.varied; vp.o.style = st.style; vp.style = st.style.slice(); vp.o.improvise = st.improvise; } };
+  const vpStyle = () => { if (vp) { const st = STYLES[S.vStyle] || STYLES.varied; Object.assign(vp.o, styleOpts(st)); vp.style = vp.o.style.slice(); vp.cell = 0; } };
   const vpFollow = () => { if (vp) { vp.o.follow = S.vFollow; vp.o.coupling = 0.5 * S.vFollow; } };
   $('vStyle').onchange = () => { S.vStyle = $('vStyle').value; save(); vpStyle(); };
   bindSlider('vFollow', 'vFollow', 'oFollow', vpFollow);

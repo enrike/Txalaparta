@@ -13,6 +13,7 @@
 
 const Mem = typeof require !== 'undefined' ? require('./memory.js') : globalThis.Txala;
 const { TempoFollower } = typeof require !== 'undefined' ? require('./tempo.js') : globalThis.Txala;
+const { GAP_RATIO } = typeof require !== 'undefined' ? require('./virtual-player.js') : globalThis.Txala;
 const { VariableOrderMemory, FixedOrderMemory, sample, withTemperature } = Mem;
 
 const MODES = ['intent', 'imitation', 'markov1', 'markov2', 'markov4'];
@@ -52,7 +53,8 @@ class Engine {
     this.ownMatches = 0;
     this.latErr = [];
     this.latFixed = false;
-    this.gapEMA = null;                    // human gap between hits inside a phrase
+    this.gapByN = [null, null, null, null, null];   // human gap between hits, by number of hits
+    this.pairGap = null;                   // the same, as the gap of a pair (all phrases)
     this.dbs = [];                         // recent human hit levels (dB)
     this.levels = [];                      // recent human phrase levels (0–1)
     this.plankPhrases = [];                // planks of the recent human phrases (when they are recognised)
@@ -79,7 +81,7 @@ class Engine {
   get P () { return this.tempo.P; }
 
   phraseGap () {      // gap between hits that separates phrases
-    return this.P ? Math.min(0.45, Math.max(0.12, 0.35 * this.P)) : 0.25;
+    return this.P ? Math.min(0.45, Math.max(0.12, 0.35 * this.P)) : 0.45;
   }
 
   // ---------------------------------------------------------------- input
@@ -161,12 +163,27 @@ class Engine {
 
   // ---------------------------------------------------------------- phrases
   startPhrase (h) {
-    this.cur = { start: h.t, hits: [h] };
-    const err = this.tempo.onStart(h.t);
+    const lead = this.leadOf(h.t), start = h.t - lead;
+    this.cur = { start, lead, hits: [h] };
+    const err = this.tempo.onStart(start);
     this.bar++;
-    this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err });
+    this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err, lead });
     this.emit('hit', { t: h.t, amp: h.amp, plank: h.plank, n: 1, bar: this.bar });
-    this.answerTo(h.t);
+    this.answerTo(start);
+  }
+
+  // empty places at the start of a phrase (D42): the first hit comes clearly after the
+  // expected start of the turn, by about the gap of a figure or more (x|, x||; a quadruple gap is
+  // half the pair gap), but not so
+  // late that it is just a late phrase. Returns that time (s), or 0.
+  // Not two in a row: a lead hides the timing error from the tempo follower, and a tempo a
+  // little too fast would make every phrase look later and later.
+  leadOf (t) {
+    const exp = this.tempo.expected();
+    const last = this.lastHuman ? this.lastHuman.lead || 0 : 0;
+    if (exp === null || this.pairGap === null || this.bar < 6 || last > 0) return 0;
+    const off = t - exp;
+    return off > 0.38 * this.pairGap && off < 0.3 * this.P ? off : 0;
   }
 
   closePhrase () {
@@ -174,22 +191,27 @@ class Engine {
     const hits = ph.hits.slice(0, 4);
     const n = hits.length;
     if (n > 1) {
-      const g = (hits[n - 1].t - hits[0].t) / (n - 1);
-      this.gapEMA = this.gapEMA === null ? g : 0.7 * this.gapEMA + 0.3 * g;
+      // the smallest gap: a phrase with an empty place inside (|x||) has a double one
+      const g = minGap(hits.map(x => x.t)), pg = g / GAP_RATIO[n];
+      this.gapByN[n] = this.gapByN[n] === null ? g : 0.7 * this.gapByN[n] + 0.3 * g;
+      this.pairGap = this.pairGap === null ? pg : 0.7 * this.pairGap + 0.3 * pg;
     }
+    const t0 = hits[0].t;
     const phrase = {
-      start: ph.start, n,
-      hits: hits.map(x => ({ dt: x.t - ph.start, lvl: this.norm(x.amp), plank: x.plank })),
+      start: ph.start, n, lead: ph.lead || 0,   // lead: empty places before the first hit (s)
+      hits: hits.map(x => ({ dt: x.t - t0, lvl: this.norm(x.amp), plank: x.plank })),
     };
     phrase.level = phrase.hits.reduce((a, x) => a + x.lvl, 0) / n;
     this.humanSymbol(n, phrase);
-    this.emit('phraseEnd', { t: ph.start, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level });
+    this.emit('phraseEnd', { t: t0, bar: this.bar, n, extra: ph.hits.length - n, level: phrase.level, lead: phrase.lead });
   }
 
   hutsune (exp, now) {
-    // two rests in a row (the machine's, then the human's) mean the end of the piece
-    // (Hurtado, Magnusson and Rekalde 2019, rule 4; D35)
-    if (this.lastAnswer === 0) {
+    // the end of the piece (Hurtado, Magnusson and Rekalde 2019, rule 4): the human rests,
+    // the machine answers and the human rests again (D35, D40). A rest of the machine
+    // followed by one of the human is not the end: in hutsune rhythms one player leaves
+    // turns empty while the other keeps playing.
+    if (this.lastHuman && this.lastHuman.n === 0) {
       this.reset();
       this.emit('reset', { reason: 'end', t: exp });
       return;
@@ -398,12 +420,16 @@ class Engine {
         src = b[i];
       }
     }
-    const gap = this.gapEMA ?? Math.min(0.13, (this.P || 1) * 0.12);
+    // triples and quadruples are denser than pairs: the human's own gap for this number of
+    // hits, or the pair gap scaled as players do (GAP_RATIO)
+    const gap = this.gapByN[n] ?? (this.pairGap ?? Math.min(0.13, (this.P || 1) * 0.12)) * GAP_RATIO[n];
     let hits;
     if (src) {
-      const own = n > 1 ? src.hits[n - 1].dt / (n - 1) : gap;
+      // the human's shape is kept: empty places inside and at the start (D42)
+      const own = n > 1 ? minGap(src.hits.map(h => h.dt)) : (this.pairGap ?? gap);
       const k = d.copy ? 1 : (own > 0.005 ? gap / own : 1);
-      hits = src.hits.map(h => ({ dt: h.dt * k, vel: h.lvl, plank: h.plank }));
+      const lead = (src.lead || 0) * (n > 1 ? k : 1);
+      hits = src.hits.map(h => ({ dt: lead + h.dt * k, vel: h.lvl, plank: h.plank }));
     } else {
       hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
     }
@@ -441,6 +467,9 @@ class Engine {
     this.bank = [0, 1, 2, 3, 4].map(i => (d.bank && d.bank[i]) ? d.bank[i].slice(-30) : []);
   }
 }
+
+// smallest gap between consecutive times
+function minGap (ts) { let m = Infinity; for (let i = 1; i < ts.length; i++) m = Math.min(m, ts[i] - ts[i - 1]); return m; }
 
 if (typeof module !== 'undefined') module.exports = { Engine, MODES };
 else Object.assign((globalThis.Txala = globalThis.Txala || {}), { Engine, MODES });

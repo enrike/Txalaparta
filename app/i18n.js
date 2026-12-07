@@ -19,7 +19,7 @@
     'Threshold': 'Umbral', 'Min. level': 'Nivel mínimo', 'Round trip': 'Ida y vuelta', 'Measure latency': 'Medir latencia',
     'Ignore own sound': 'Ignorar su propio sonido', 'Auto latency': 'Latencia automática',
     'VIRTUAL PLAYER': 'INTÉRPRETE VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
-    'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'Follows the machine': 'Sigue a la máquina',
+    'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'rhythms of the videos': 'ritmos de los vídeos', 'Follows the machine': 'Sigue a la máquina',
     'Direct (no speaker)': 'Directo (sin altavoz)',
     'PLANKS': 'TABLAS', 'Sample set': 'Juego de sonidos', 'Load folder…': 'Cargar carpeta…', 'How to record them': 'Cómo grabarlos', 'planks': 'tablas', 'sounds': 'sonidos',
     'SETTINGS': 'AJUSTES', 'Language': 'Idioma',
@@ -79,7 +79,7 @@
     'Threshold': 'Atalasea', 'Min. level': 'Gutxieneko maila', 'Round trip': 'Joan-etorria', 'Measure latency': 'Neurtu latentzia',
     'Ignore own sound': 'Ez entzun soinu propioa', 'Auto latency': 'Latentzia automatikoa',
     'VIRTUAL PLAYER': 'TXALAPARTARI BIRTUALA', 'Play': 'Jo', 'Stop': 'Gelditu', 'Tempo': 'Tempoa', 'Style': 'Estiloa',
-    'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'Follows the machine': 'Makinari jarraitzen dio',
+    'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'rhythms of the videos': 'bideoetako erritmoak', 'Follows the machine': 'Makinari jarraitzen dio',
     'Direct (no speaker)': 'Zuzenean (bozgorailurik gabe)',
     'PLANKS': 'OHOLAK', 'Sample set': 'Soinu multzoa', 'Load folder…': 'Kargatu karpeta…', 'How to record them': 'Nola grabatu', 'planks': 'ohol', 'sounds': 'soinu',
     'SETTINGS': 'EZARPENAK', 'Language': 'Hizkuntza',
@@ -133,6 +133,7 @@
   function apply (root = document) {
     root.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
     root.querySelectorAll('[data-tt]').forEach(el => { el.title = t(el.dataset.tt); });
+    root.querySelectorAll('[data-tl]').forEach(el => { el.label = t(el.dataset.tl); });
     document.documentElement.lang = lang;
   }
   function setLang (l) { lang = tables[l] ? l : 'en'; try { localStorage.setItem('txala-lang', lang); } catch (e) {} apply(); }
