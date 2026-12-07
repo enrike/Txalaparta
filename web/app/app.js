@@ -54,7 +54,8 @@
   let pendingProposal = null;
 
   function engParams () {
-    return { mode: S.mode, initiative: S.initiative, timing: S.timing, hutsune: S.hutsune, learning: S.learning,
+    return { mode: S.mode, initiative: S.initiative, timing: S.timing, hutsune: true,   // always on (D43)
+      learning: S.learning,
       selfFilter: S.selfFilter && !noMic(), autoLatency: S.autoLatency && !noMic(), roundTrip: noMic() ? 0.002 : S.roundTrip,
       answer: S.answer, numPlanks };
   }
@@ -582,7 +583,6 @@
   const showInit = () => { $('rowInit').style.opacity = S.mode === 'intent' ? 1 : 0.4; };
   bindSlider('pInit', 'initiative', 'oInit', toEngine);
   bindSlider('pTiming', 'timing', 'oTiming', toEngine);
-  bindCheck('pHutsune', 'hutsune', toEngine);
   bindCheck('pLearn', 'learning', toEngine);
   bindSlider('pDelta', 'delta', 'oDelta', sendDetParams);
   bindSlider('pFloor', 'floorDb', 'oFloor', sendDetParams);
