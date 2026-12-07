@@ -53,6 +53,8 @@ input[type=range]{accent-color:var(--dark)}
 #machine .role.txakun{background:var(--ink2)}
 #machine .what{margin-top:4px;font-size:14px}
 #machine .prop{margin-top:4px;color:var(--violet)}
+/* one line each, always there: the box keeps its height and the graphics do not jump */
+#machine .what,#machine .prop{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:1.3em;line-height:1.3em}
 /* score */
 #scoreBox{flex:1;min-height:220px;display:flex;flex-direction:column;border:1px solid var(--lb);border-radius:6px}
 #scoreBar{display:flex;gap:10px;align-items:center;padding:4px 8px;border-bottom:1px solid var(--sep);flex-wrap:wrap}
@@ -209,20 +211,20 @@ input[type=range]{accent-color:var(--dark)}
 <div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
-<script>window.TXALA_V = 'e78b4c0';</script>
-<script src="i18n.js?v=e78b4c0"></script>
-<script src="../engine/tempo.js?v=e78b4c0"></script>
-<script src="../engine/memory.js?v=e78b4c0"></script>
-<script src="../engine/samples.js?v=e78b4c0"></script>
-<script src="../engine/virtual-player.js?v=e78b4c0"></script>
-<script src="../engine/engine.js?v=e78b4c0"></script>
-<script src="../engine/planks.js?v=e78b4c0"></script>
-<script src="../engine/calib.js?v=e78b4c0"></script>
-<script src="../engine/midifile.js?v=e78b4c0"></script>
-<script src="../engine/session.js?v=e78b4c0"></script>
-<script src="../audio/detector-worklet.js?v=e78b4c0"></script>
-<script src="views.js?v=e78b4c0"></script>
-<script src="calibrate.js?v=e78b4c0"></script>
-<script src="app.js?v=e78b4c0"></script>
+<script>window.TXALA_V = 'b188efa';</script>
+<script src="i18n.js?v=b188efa"></script>
+<script src="../engine/tempo.js?v=b188efa"></script>
+<script src="../engine/memory.js?v=b188efa"></script>
+<script src="../engine/samples.js?v=b188efa"></script>
+<script src="../engine/virtual-player.js?v=b188efa"></script>
+<script src="../engine/engine.js?v=b188efa"></script>
+<script src="../engine/planks.js?v=b188efa"></script>
+<script src="../engine/calib.js?v=b188efa"></script>
+<script src="../engine/midifile.js?v=b188efa"></script>
+<script src="../engine/session.js?v=b188efa"></script>
+<script src="../audio/detector-worklet.js?v=b188efa"></script>
+<script src="views.js?v=b188efa"></script>
+<script src="calibrate.js?v=b188efa"></script>
+<script src="app.js?v=b188efa"></script>
 </body>
 </html>
