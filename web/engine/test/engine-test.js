@@ -121,22 +121,35 @@ const { simulate, evs, median } = require('./sim.js');
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, a = mean(v.slice(0, 20)), b = mean(v.slice(-20));
   check('dynamics: the machine follows a crescendo', b > a + 0.12, a.toFixed(2) + ' → ' + b.toFixed(2));
 }
-{ // the end: the machine rests and then the human rests → stop (D35)
-  const P = 0.8, played = [], events = [];
-  const e = new Engine({ rng: seeded(4), params: { roundTrip: 0, selfFilter: false, autoLatency: false }, onPlay: (h) => played.push(h), onEvent: (x) => events.push(x) });
-  let t = 1, c = 0, forced = false;
-  for (let bar = 0; bar < 14; bar++, t += P) for (const dt of [0, 0.12]) {
-    while (c < t + dt) { e.tick(c); c += 0.005; }
-    e.hit({ t: t + dt, amp: 0.2 });
-    if (bar === 12 && !forced) { forced = true; e.decide = () => ({ n: 0, mode: 'test', surprise: 0 }); }
-  }
-  // bar 13 was answered with a rest; the human now stops
-  const stop = t;
-  for (; c < stop + 3 * P; c += 0.005) e.tick(c);
-  const end = events.find(x => x.type === 'reset');
-  check('the end: a rest of the machine and then one of the human stop the play',
-    end && end.reason === 'end' && end.t < stop + P && !played.some(h => h.t > stop + 0.2),
-    end ? end.reason + ' at +' + (end.t - stop).toFixed(2) + ' s' : 'no end');
+{ // the end: the human rests, the machine answers, the human rests again → stop (D40);
+  // a rest of the machine followed by one of the human is not the end
+  const P = 0.8;
+  const run = (bars, restAt) => {
+    const played = [], events = [];
+    const e = new Engine({ rng: seeded(4), params: { roundTrip: 0, selfFilter: false, autoLatency: false }, onPlay: (h) => played.push(h), onEvent: (x) => events.push(x) });
+    let t = 1, c = 0, forced = false;
+    for (let bar = 0; bar < bars; bar++, t += P) {
+      if (bar === restAt) continue;   // a human rest in the middle
+      for (const dt of [0, 0.12]) {
+        while (c < t + dt) { e.tick(c); c += 0.005; }
+        e.hit({ t: t + dt, amp: 0.2 });
+        if (restAt !== null && bar === restAt - 1 && !forced) { forced = true; const d = e.decide.bind(e); e.decide = () => { e.decide = d; return { n: 0, mode: 'test', surprise: 0 }; }; }
+      }
+    }
+    return { played, events, stop: t, e, c };
+  };
+  const r = run(14, null);
+  let c = r.c;
+  for (; c < r.stop + 4 * P; c += 0.005) r.e.tick(c);
+  const end = r.events.find(x => x.type === 'reset');
+  const after = r.played.filter(h => h.t > r.stop - 0.2);
+  check('the end: human rest, machine answer, human rest stop the play',
+    end && end.reason === 'end' && end.t > r.stop + 0.5 * P && end.t < r.stop + 1.5 * P && after.length && after.every(h => h.t < r.stop + P),
+    end ? end.reason + ' at +' + (end.t - r.stop).toFixed(2) + ' s, ' + after.length + ' machine hits after the stop' : 'no end');
+  const r2 = run(20, 14);
+  check('the end: a machine rest and then a human rest do not stop the play',
+    !r2.events.some(x => x.type === 'reset') && r2.events.some(x => x.type === 'hutsune'),
+    r2.events.filter(x => x.type === 'reset').map(x => x.reason).join(',') || 'no reset');
   const im = simulate({ seconds: 120, seed: 5, params: { mode: 'imitation' }, player: { style: [0.3, 0.1, 0.5, 0.1, 0] } });
   const seq = im.eng.seq; let rr = 0; for (let i = 1; i < seq.length; i++) if (seq[i] === 0 && seq[i - 1] === 0) rr++;
   check('imitation never answers a rest with a rest', rr === 0, rr + ' double rests');
@@ -201,12 +214,11 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   check('lauko: the machine answers with the same spread', Math.abs(mean(g) / P - 0.25) < 0.03, 'gap ' + (mean(g) / P).toFixed(3) + ' of the bar');
 }
 { // hutsune: empty turns in phrases (1 0 1 0 1 0 0 0 in the video). It starts with two full turns,
-  // as in the video: a start of 0 2 0 2 cannot be told from a bar twice as long. The machine does
-  // not answer here: when it answers it learns to rest too, and a machine rest followed by a
-  // human rest is the end of the piece (D35), which this rhythm does not mean.
-  const { log } = simulate({ seconds: 150, seed: 23, player: { bpm: 72, pattern: [2, 2, 0, 2, 0, 2, 0, 2], jitter: 0.004 }, params: { answer: false } });
+  // as in the video: a start of 0 2 0 2 cannot be told from a bar twice as long.
+  const { log } = simulate({ seconds: 150, seed: 23, player: { bpm: 72, pattern: [2, 2, 0, 2, 0, 2, 0, 2], jitter: 0.004 } });
   const truth = log.human.filter((h, i) => h.n === 0 && i > 4).length, found = evs(log, 'hutsune').length;
   check('hutsune phrases: empty turns found', found >= truth * 0.9 && found <= truth + 1, found + ' detected / ' + truth + ' played');
+  check('hutsune phrases: the machine never stops', !evs(log, 'reset').length, evs(log, 'reset').map(e => e.reason).join(',') || 'no reset');
 }
 { // ttan: the single hit falls on the place of the second hit of a pair
   const { log } = simulate({ seconds: 150, seed: 24, player: { bpm: 70, style: [0, 0.4, 0.6, 0, 0], lateSingle: true } });

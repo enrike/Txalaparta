@@ -126,7 +126,7 @@ The "percentage" mode (`TxalaWChoose`, disabled in the old menu) is dropped.
 Computer Music Journal 43:2/3, 2019) lists the tacit rules of improvised txalaparta. Two of them
 are built into the engine: players look for consensus on tempo, gap and dynamics and diverge in
 the number of strokes and the planks, so the machine follows the human's tempo and dynamics and
-proposes mostly figures and planks (D34); and two rests in a row end the piece (D35). The same
+proposes mostly figures and planks (D34); and two rests in a row of the human (with the machine's answer in between) end the piece (D35, D40). The same
 article found that players thought the old Interactive Txalaparta was "too docile": it followed
 the human too closely, which is what the intention layer (proposals, roles, initiative) is for.
 

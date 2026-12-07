@@ -34,6 +34,7 @@ class VirtualPlayer {
     this.plankW = (this.o.planks || new Array(this.o.numPlanks).fill(1)).slice();   // how much it likes each plank
     this.machinePlank = null; this.plankRun = 0;
     this.cell = 0;          // position in the pattern
+    this.lastN = null;      // hits of its last phrase
   }
 
   // plans the next phrase: {start, n, hits:[{t, amp, plank}]}; call when its start is near
@@ -48,6 +49,9 @@ class VirtualPlayer {
     else if (o.respond && this.machineN !== null) n = o.respond(this.machineN);
     else if (o.pattern && o.pattern.length) n = o.pattern[this.cell++ % o.pattern.length];
     else n = pick(this.style, this.rng);
+    // two rests in a row are the end of the piece (D40): a player does not do it by chance
+    if (n === 0 && this.lastN === 0 && !(o.pattern && o.pattern.length)) n = 1 + pick(this.style.slice(1), this.rng);
+    this.lastN = n;
     const pairGap = (o.gap ? o.gap * this.P : Math.min(0.13, this.P * 0.14)) * (0.85 + 0.3 * this.rng());
     const gap = pairGap * (GAP_RATIO[n] || 0.5);
     const off = n === 1 && o.lateSingle ? pairGap : 0;

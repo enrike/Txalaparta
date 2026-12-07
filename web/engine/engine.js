@@ -190,9 +190,11 @@ class Engine {
   }
 
   hutsune (exp, now) {
-    // two rests in a row (the machine's, then the human's) mean the end of the piece
-    // (Hurtado, Magnusson and Rekalde 2019, rule 4; D35)
-    if (this.lastAnswer === 0) {
+    // the end of the piece (Hurtado, Magnusson and Rekalde 2019, rule 4): the human rests,
+    // the machine answers and the human rests again (D35, D40). A rest of the machine
+    // followed by one of the human is not the end: in hutsune rhythms one player leaves
+    // turns empty while the other keeps playing.
+    if (this.lastHuman && this.lastHuman.n === 0) {
       this.reset();
       this.emit('reset', { reason: 'end', t: exp });
       return;
