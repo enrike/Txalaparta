@@ -13,6 +13,7 @@
 
 const Mem = typeof require !== 'undefined' ? require('./memory.js') : globalThis.Txala;
 const { TempoFollower } = typeof require !== 'undefined' ? require('./tempo.js') : globalThis.Txala;
+const { GAP_RATIO } = typeof require !== 'undefined' ? require('./virtual-player.js') : globalThis.Txala;
 const { VariableOrderMemory, FixedOrderMemory, sample, withTemperature } = Mem;
 
 const MODES = ['intent', 'imitation', 'markov1', 'markov2', 'markov4'];
@@ -52,7 +53,8 @@ class Engine {
     this.ownMatches = 0;
     this.latErr = [];
     this.latFixed = false;
-    this.gapEMA = null;                    // human gap between hits inside a phrase
+    this.gapByN = [null, null, null, null, null];   // human gap between hits, by number of hits
+    this.pairGap = null;                   // the same, as the gap of a pair (all phrases)
     this.dbs = [];                         // recent human hit levels (dB)
     this.levels = [];                      // recent human phrase levels (0–1)
     this.plankPhrases = [];                // planks of the recent human phrases (when they are recognised)
@@ -79,7 +81,7 @@ class Engine {
   get P () { return this.tempo.P; }
 
   phraseGap () {      // gap between hits that separates phrases
-    return this.P ? Math.min(0.45, Math.max(0.12, 0.35 * this.P)) : 0.25;
+    return this.P ? Math.min(0.45, Math.max(0.12, 0.35 * this.P)) : 0.45;
   }
 
   // ---------------------------------------------------------------- input
@@ -174,8 +176,9 @@ class Engine {
     const hits = ph.hits.slice(0, 4);
     const n = hits.length;
     if (n > 1) {
-      const g = (hits[n - 1].t - hits[0].t) / (n - 1);
-      this.gapEMA = this.gapEMA === null ? g : 0.7 * this.gapEMA + 0.3 * g;
+      const g = (hits[n - 1].t - hits[0].t) / (n - 1), pg = g / GAP_RATIO[n];
+      this.gapByN[n] = this.gapByN[n] === null ? g : 0.7 * this.gapByN[n] + 0.3 * g;
+      this.pairGap = this.pairGap === null ? pg : 0.7 * this.pairGap + 0.3 * pg;
     }
     const phrase = {
       start: ph.start, n,
@@ -398,7 +401,9 @@ class Engine {
         src = b[i];
       }
     }
-    const gap = this.gapEMA ?? Math.min(0.13, (this.P || 1) * 0.12);
+    // triples and quadruples are denser than pairs: the human's own gap for this number of
+    // hits, or the pair gap scaled as players do (GAP_RATIO)
+    const gap = this.gapByN[n] ?? (this.pairGap ?? Math.min(0.13, (this.P || 1) * 0.12)) * GAP_RATIO[n];
     let hits;
     if (src) {
       const own = n > 1 ? src.hits[n - 1].dt / (n - 1) : gap;

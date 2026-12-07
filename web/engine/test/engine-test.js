@@ -180,6 +180,48 @@ const { simulate, evs, median } = require('./sim.js');
   check('memory of another app is refused', threw);
 }
 
+// ---------------------------------------------------------------- rhythms of the txalaparta videos
+// (analysis of the txalamusic clips: figures, gaps and hutsune phrases measured there)
+const gapsOf = (m) => m.hits.slice(1).map((h, i) => h.real - m.hits[i].real);
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+{ // tukutun: triples are played in about the time of a pair, and the machine plays them so
+  const { log } = simulate({ seconds: 150, seed: 21, player: { bpm: 70, style: [0, 0, 0.7, 0.3, 0] }, params: { mode: 'markov1' } });
+  const g2 = log.machine.filter(m => m.hits.length === 2 && m.bar > 10).flatMap(gapsOf);
+  const g3 = log.machine.filter(m => m.hits.length === 3 && m.bar > 10).flatMap(gapsOf);
+  const r = mean(g3) / mean(g2);
+  check('tukutun: the machine plays triples denser than pairs', g3.length >= 6 && r > 0.5 && r < 0.72,
+    'gap ratio ' + r.toFixed(2) + ' (videos 0.6) over ' + g3.length / 2 + ' triples');
+}
+{ // lauko: two hits spread over the turn (a quarter of the bar apart)
+  const { log } = simulate({ seconds: 150, seed: 22, player: { bpm: 47, pattern: [2], gap: 0.25, jitter: 0.004 } });
+  const ends = evs(log, 'phraseEnd').filter(e => e.bar > 3);
+  check('lauko: human turns are read as 2 hits', ends.filter(e => e.n === 2).length >= ends.length * 0.95, ends.filter(e => e.n === 2).length + ' / ' + ends.length);
+  const g = log.machine.filter(m => m.hits.length === 2 && m.bar > 10).flatMap(gapsOf);
+  const P = 60 / 47;
+  check('lauko: the machine answers with the same spread', Math.abs(mean(g) / P - 0.25) < 0.03, 'gap ' + (mean(g) / P).toFixed(3) + ' of the bar');
+}
+{ // hutsune: empty turns in phrases (1 0 1 0 1 0 0 0 in the video). It starts with two full turns,
+  // as in the video: a start of 0 2 0 2 cannot be told from a bar twice as long. The machine does
+  // not answer here: when it answers it learns to rest too, and a machine rest followed by a
+  // human rest is the end of the piece (D35), which this rhythm does not mean.
+  const { log } = simulate({ seconds: 150, seed: 23, player: { bpm: 72, pattern: [2, 2, 0, 2, 0, 2, 0, 2], jitter: 0.004 }, params: { answer: false } });
+  const truth = log.human.filter((h, i) => h.n === 0 && i > 4).length, found = evs(log, 'hutsune').length;
+  check('hutsune phrases: empty turns found', found >= truth * 0.9 && found <= truth + 1, found + ' detected / ' + truth + ' played');
+}
+{ // ttan: the single hit falls on the place of the second hit of a pair
+  const { log } = simulate({ seconds: 150, seed: 24, player: { bpm: 70, style: [0, 0.4, 0.6, 0, 0], lateSingle: true } });
+  const ends = evs(log, 'phraseEnd').filter(e => e.bar > 3);
+  let same = 0, matched = 0;
+  for (const e of ends) {
+    const h = log.human.find(x => x.detStart !== null && Math.abs(x.detStart - e.t) < 0.03);
+    if (h) { matched++; if (h.n === e.n) same++; }
+  }
+  check('ttan: late single hits are read as 1 hit', same >= matched * 0.97 && matched >= ends.length * 0.95, same + ' / ' + matched);
+  // late singles pull single bars a little: the median over the last 40 bars
+  const Pm = median(evs(log, 'phraseStart').slice(-40).map(e => e.P));
+  check('ttan: the tempo is kept', Math.abs(Pm * 70 / 60 - 1) < 0.03, (60 / Pm).toFixed(1) + ' bars/min (true 70)');
+}
+
 { // score export: MIDI file with one track per player, times kept in seconds
   const score = { human: [{ t: 10, lvl: 0.5, plank: 0 }, { t: 10.25, lvl: 1, plank: 2 }],
     machine: [{ t: 11, lvl: 0, plank: 1 }, { t: 1000.5, lvl: 0.7, plank: 0 }], marks: [{ t: 10, text: '1' }, { t: 12, text: 'hutsune' }] };

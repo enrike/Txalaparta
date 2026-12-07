@@ -12,6 +12,9 @@ class VirtualPlayer {
       accel: 0,             // bpm change per minute
       jitter: 0.008,        // s, timing imprecision of phrase starts
       style: [0.03, 0.12, 0.65, 0.15, 0.05],   // chance of 0–4 hits
+      pattern: null,        // optional repeating cell of hits per phrase, e.g. [0, 2, 0, 2, 0, 2, 2, 2]; replaces style
+      gap: null,            // gap between the hits of a pair, as a fraction of the bar (default about 0.14, max 0.13 s)
+      lateSingle: false,    // a single hit falls on the place of the second hit of a pair (ttan)
       respond: null,        // optional (machineN) => n: a deterministic way of answering
       improvise: 0,         // chance of playing a random number of hits
       follow: 0,            // chance of adopting the machine's figures / intensity
@@ -30,6 +33,7 @@ class VirtualPlayer {
     this.machineN = null; this.machineRun = 0;
     this.plankW = (this.o.planks || new Array(this.o.numPlanks).fill(1)).slice();   // how much it likes each plank
     this.machinePlank = null; this.plankRun = 0;
+    this.cell = 0;          // position in the pattern
   }
 
   // plans the next phrase: {start, n, hits:[{t, amp, plank}]}; call when its start is near
@@ -42,12 +46,15 @@ class VirtualPlayer {
     let n;
     if (this.rng() < o.improvise) n = Math.floor(this.rng() * 5);
     else if (o.respond && this.machineN !== null) n = o.respond(this.machineN);
+    else if (o.pattern && o.pattern.length) n = o.pattern[this.cell++ % o.pattern.length];
     else n = pick(this.style, this.rng);
-    const gap = Math.min(0.13, this.P * 0.14) * (0.85 + 0.3 * this.rng());
+    const pairGap = (o.gap ? o.gap * this.P : Math.min(0.13, this.P * 0.14)) * (0.85 + 0.3 * this.rng());
+    const gap = pairGap * (GAP_RATIO[n] || 0.5);
+    const off = n === 1 && o.lateSingle ? pairGap : 0;
     const hits = [];
     for (let i = 0; i < n; i++) {
       const lvl = Math.max(0.05, Math.min(1, this.level + (i === 0 ? 0.12 : 0) + (this.rng() - 0.5) * 0.15));
-      hits.push({ t: start + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: pick(this.plankW, this.rng) });
+      hits.push({ t: start + off + i * gap + (this.rng() - 0.5) * 0.006, amp: Math.pow(10, (-36 + 30 * lvl) / 20), plank: pick(this.plankW, this.rng) });
     }
     this.lastStart = this.next;
     this.starts.push(this.next); if (this.starts.length > 4) this.starts.shift();
@@ -85,6 +92,11 @@ class VirtualPlayer {
   }
 }
 
+// gap between hits by number of hits, relative to the gap of a pair: triples and
+// quadruples are played faster, in about the time of a pair (txalaparta videos,
+// tukutun 0/79/156 ms and takataka 0/67/131/198 ms against pairs of 130 ms)
+const GAP_RATIO = [1, 1, 1, 0.6, 0.5];
+
 function pick (w, rng) {
   let r = rng() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; }
@@ -97,6 +109,6 @@ function seeded (seed = 1) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-if (typeof module !== 'undefined') module.exports = { VirtualPlayer, seeded };
-else Object.assign((globalThis.Txala = globalThis.Txala || {}), { VirtualPlayer, seeded });
+if (typeof module !== 'undefined') module.exports = { VirtualPlayer, seeded, GAP_RATIO };
+else Object.assign((globalThis.Txala = globalThis.Txala || {}), { VirtualPlayer, seeded, GAP_RATIO });
 }
