@@ -246,6 +246,17 @@
   document.addEventListener('visibilitychange', () => document.hidden ? goAway() : comeBack());
   window.addEventListener('pagehide', goAway);
   window.addEventListener('pageshow', () => { if (!document.hidden) comeBack(); });
+  // Firefox for Android opens an installed app after an empty page, so the first Back showed a
+  // black screen and only the second one left. In an installed app with a page before ours, Back
+  // first lands on an entry of our own and the app tries to close its window; if the browser
+  // does not allow it, it goes back as before (no extra press).
+  {
+    const installed = ['standalone', 'fullscreen', 'minimal-ui'].some(m => matchMedia('(display-mode: ' + m + ')').matches);
+    if (installed && !EMBED && history.length > 1) {
+      history.pushState({ txalaGuard: true }, '');
+      window.addEventListener('popstate', () => { window.close(); setTimeout(() => history.back(), 150); }, { once: true });
+    }
+  }
   const sendDetParams = () => det && det.port.postMessage({ type: 'params', params: { delta: S.delta, floorDb: S.floorDb } });
 
   // ---------------------------------------------------------------- samples
