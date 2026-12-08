@@ -157,21 +157,11 @@ input[type=range]{accent-color:var(--dark)}
   </div>
 
   <div id="side">
-    <div class="card"><h3 data-t="SETTINGS"></h3>
-      <div class="row sess"><label data-t="Session"></label><select id="pSess"></select>
-        <button class="btn small danger" id="bSessDel" data-tt="Remove the selected session from the list (its file is not deleted)">×</button>
-        <button class="btn small dark" id="bSessSave" data-t="Save" data-tt="Save the session (settings, memory and sound set) to a JSON file"></button>
-        <button class="btn small" id="bSessImp" data-t="Import" data-tt="Import Txalaparta JSON session(s): select one or several files"></button>
-        <input type="file" id="fSess" accept=".json,application/json" multiple hidden></div>
-      <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
-        <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
-    </div>
     <div class="card"><h3 data-t="ANSWER"></h3>
       <div class="row"><label data-t="Mode"></label><select id="pMode">
         <option value="intent" data-t="Intention"></option><option value="imitation" data-t="Imitation"></option>
         <option value="markov1" data-t="Memory"></option><option value="markov2" data-t="Memory 1 bar"></option><option value="markov4" data-t="Memory 2 bars"></option></select></div>
       <div class="sl" id="rowInit"><label data-t="Initiative"></label><input type="range" id="pInit" min="0" max="1" step="0.05" value="0.5"><output id="oInit"></output></div>
-      <div class="sl"><label data-t="Timing"></label><input type="range" id="pTiming" min="0.3" max="0.7" step="0.01" value="0.5"><output id="oTiming"></output></div>
     </div>
     <div class="card"><h3 data-t="MEMORY"></h3>
       <div class="row" style="justify-content:space-between;margin:0"><label class="tog"><input type="checkbox" id="pLearn" checked><span data-t="Learn"></span></label><span class="mono" id="memInfo"></span></div>
@@ -195,6 +185,15 @@ input[type=range]{accent-color:var(--dark)}
       <div class="row"><button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
       <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bDefault" data-t="Default sounds"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
+    <div class="card"><h3 data-t="SETTINGS"></h3>
+      <div class="row sess"><label data-t="Session"></label><select id="pSess"></select>
+        <button class="btn small danger" id="bSessDel" data-tt="Remove the selected session from the list (its file is not deleted)">×</button>
+        <button class="btn small dark" id="bSessSave" data-t="Save" data-tt="Save the session (settings, memory and sound set) to a JSON file"></button>
+        <button class="btn small" id="bSessImp" data-t="Import" data-tt="Import Txalaparta JSON session(s): select one or several files"></button>
+        <input type="file" id="fSess" accept=".json,application/json" multiple hidden></div>
+      <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
+        <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
+    </div>
     <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
@@ -211,20 +210,20 @@ input[type=range]{accent-color:var(--dark)}
 <div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
-<script>window.TXALA_V = 'b188efa';</script>
-<script src="i18n.js?v=b188efa"></script>
-<script src="../engine/tempo.js?v=b188efa"></script>
-<script src="../engine/memory.js?v=b188efa"></script>
-<script src="../engine/samples.js?v=b188efa"></script>
-<script src="../engine/virtual-player.js?v=b188efa"></script>
-<script src="../engine/engine.js?v=b188efa"></script>
-<script src="../engine/planks.js?v=b188efa"></script>
-<script src="../engine/calib.js?v=b188efa"></script>
-<script src="../engine/midifile.js?v=b188efa"></script>
-<script src="../engine/session.js?v=b188efa"></script>
-<script src="../audio/detector-worklet.js?v=b188efa"></script>
-<script src="views.js?v=b188efa"></script>
-<script src="calibrate.js?v=b188efa"></script>
-<script src="app.js?v=b188efa"></script>
+<script>window.TXALA_V = 'd94f2d1';</script>
+<script src="i18n.js?v=d94f2d1"></script>
+<script src="../engine/tempo.js?v=d94f2d1"></script>
+<script src="../engine/memory.js?v=d94f2d1"></script>
+<script src="../engine/samples.js?v=d94f2d1"></script>
+<script src="../engine/virtual-player.js?v=d94f2d1"></script>
+<script src="../engine/engine.js?v=d94f2d1"></script>
+<script src="../engine/planks.js?v=d94f2d1"></script>
+<script src="../engine/calib.js?v=d94f2d1"></script>
+<script src="../engine/midifile.js?v=d94f2d1"></script>
+<script src="../engine/session.js?v=d94f2d1"></script>
+<script src="../audio/detector-worklet.js?v=d94f2d1"></script>
+<script src="views.js?v=d94f2d1"></script>
+<script src="calibrate.js?v=d94f2d1"></script>
+<script src="app.js?v=d94f2d1"></script>
 </body>
 </html>
