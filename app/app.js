@@ -192,9 +192,15 @@
 
   async function openMic (deviceId) {
     closeMic();
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: {
-      deviceId: deviceId ? { exact: deviceId } : undefined,
+    const ask = (id) => navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: id ? { exact: id } : undefined,
       echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    try { micStream = await ask(deviceId); } catch (e) {
+      // the microphone chosen last time is gone (or the browser gave it a new id): use the default one
+      if (!deviceId || !/NotFound|Overconstrained/.test(e.name)) throw e;
+      micStream = await ask(null);
+      S.device = ''; save();
+    }
     micSrc = ctx.createMediaStreamSource(micStream);
     micSrc.connect(inputBus);
     const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
