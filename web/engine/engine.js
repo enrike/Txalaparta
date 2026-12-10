@@ -69,6 +69,8 @@ class Engine {
     this.mPending = null;                  // answer decided before its human phrase closed: {bar, n}
     this.machine = { base: 2, lastByN: {}, recent: [] };
     this.intent = { mode: 'follow', proposal: null, cooldown: 4, barsSince: 0 };
+    this.motif = null;                     // the machine's own motif: two phrases it repeats (D53)
+    this.motifs = [];                      // earlier motifs it may come back to
     this.tErrs = [];                       // recent timing errors of the human's phrase starts (s)
     this.tdOffset = 0;                     // timing shift used by tempo proposals
     this.velScale = 1;                     // intensity shift used by intensity proposals
@@ -422,7 +424,7 @@ class Engine {
       ctx = this.seq.slice(); if (ctx.length % 2 === 1) ctx.push(5); ctx.push(ph.n);
       lh = ph; to = 'partial';
     } else { ctx = this.context(); lh = this.lastHuman; to = 'previous'; }
-    const d = this.decide(ctx, lh);
+    const d = this.motifStep(this.decide(ctx, lh), ctx);
     // the sequence alternates human (even index), machine (odd index): the answer of a bar
     // goes right after that bar's human phrase
     if (to === 'current') this.seq.push(d.n); else this.mPending = { bar: pd.bar, n: d.n };
@@ -434,6 +436,7 @@ class Engine {
     const role = this.ms > this.hs ? 'errena' : 'txakun';
     this.lastAnswer = d.n;   // what the machine plays in this bar, just before the human's next turn
     const hits = d.n ? this.realise(d) : [];
+    this.motifPlayed(d);
     for (const h of hits) {
       const t = X + h.dt;
       const env = this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: pd.bar });
@@ -564,11 +567,84 @@ class Engine {
     this.emit('proposal', { state: accepted ? 'accepted' : 'rejected', kind: pr.type, target: pr.target, bar: this.bar });
   }
 
+  // The machine's own motif (D53): as a player does, it repeats a cell of two phrases of its own
+  // (| | then |||, again and again) with small variations, now and then changes one of them
+  // (the motif mutates) and sometimes comes back to an earlier motif. It repeats more when the
+  // human repeats and less with more initiative; when it does not repeat, the decision of the
+  // memory is played and takes that place of the motif. Not in base or the fixed modes.
+  motifStep (d, ctx) {
+    if (!this.motifOn(d) || this.bar <= 8) return d;   // not before the memory knows the human
+    const m = this.motif;
+    if (!m || m.ph.length < 2) {   // still building it
+      if (!m) this.motif = { ph: [], pos: 0, laps: 0 };
+      return Object.assign(d, { motifNew: true });
+    }
+    if (m.pos === 0 && this.motifs.length && this.rng() < 0.06) {   // back to an earlier motif
+      const old = this.motifs.splice(Math.floor(this.rng() * this.motifs.length), 1)[0];
+      if (m.laps >= 2) this.motifs.push(m);
+      this.motif = old; old.pos = 0; old.laps = 0;
+      return this.motifStep(d, ctx);
+    }
+    const cand = m.ph[m.pos], lastH = ctx[ctx.length - 1];
+    const pr = this.intent.proposal;
+    if (d.mode === 'propose' && pr.type === 'figure') {
+      // a new figure is played twice to be heard, then it goes into the second place of the
+      // motif and the first one comes back: the cell changes instead of the same figure bar
+      // after bar
+      if (pr.bars <= 2) return Object.assign(d, { motifSkip: true });
+      if (m.pos === 0 && !(cand.n === 0 && lastH === 0)) return Object.assign(d, { n: cand.n, src: this.vary(cand), motif: 0 });
+      if (m.pos === 1 && cand.n === d.n) return Object.assign(d, { src: this.vary(cand), motif: 1 });
+      return Object.assign(d, { motifNew: true });
+    }
+    const h = this.seq.filter((x, i) => i % 2 === 0).slice(-4);   // the human's last phrases
+    const hRep = h.length === 4 && ((h[3] === h[1] && h[2] === h[0]) || h[3] === h[2]);
+    const pRep = Math.min(0.9, (hRep ? 0.85 : 0.65) - 0.3 * (this.params.initiative - 0.5));
+    // what the memory expects here wins when it is clearly more likely than the motif's phrase
+    // (the human answers the machine in a set way, or has moved on)
+    const p = this.vom.predict(ctx), sure = (p[d.n] || 0) - (p[cand.n] || 0) > 0.3 || (p[cand.n] || 0) < 0.1;
+    const keep = cand.n === d.n ? this.rng() < 0.92 : !sure && this.rng() < pRep;
+    if (keep && !(cand.n === 0 && lastH === 0)) return Object.assign(d, { n: cand.n, copy: null, src: this.vary(cand), motif: m.pos });
+    return Object.assign(d, { motifNew: true, src: null });   // it mutates: this place gets a new phrase
+  }
+
+  // when following and in proposals (a new figure takes one place of the motif)
+  motifOn (d) {
+    const pr = this.intent.proposal;
+    return d.mode === 'follow' || (d.mode === 'propose' && !!pr);
+  }
+
+  // after realise: the phrase played takes its place in the motif
+  motifPlayed (d) {
+    const m = this.motif;
+    if (!m || !this.motifOn(d) || d.motifSkip) return;
+    const ph = d.n ? d.used : { n: 0, lead: 0, hits: [] };
+    if (m.ph.length < 2) { m.ph.push(ph); m.pos = m.ph.length % 2; return; }
+    if (d.motifNew) {
+      if (m.laps >= 2) { this.motifs.push({ ph: m.ph.slice(), pos: 0, laps: m.laps }); if (this.motifs.length > 4) this.motifs.shift(); }
+      m.ph[m.pos] = ph; m.laps = 0;
+    }
+    m.pos = 1 - m.pos;
+    if (m.pos === 0) m.laps++;
+  }
+
+  // a small variation of a phrase: timing, dynamics and now and then a plank
+  vary (src) {
+    const g = src.n > 1 ? minGap(src.hits.map(h => h.dt)) : 0.1;
+    const hits = src.hits.map(h => ({ dt: h.dt, lvl: Math.max(0.05, Math.min(1, h.lvl + (this.rng() - 0.5) * 0.16)), plank: h.plank }));
+    for (let i = 1; i < hits.length; i++) hits[i].dt = Math.max(hits[i - 1].dt + 0.6 * g, hits[i].dt + (this.rng() - 0.5) * 0.16 * g);
+    const np = this.params.numPlanks;
+    if (hits.length && np > 1 && this.rng() < 0.15) {
+      const x = hits[Math.floor(this.rng() * hits.length)];
+      if (x.plank !== undefined && x.plank !== null) x.plank = (x.plank + 1 + Math.floor(this.rng() * (np - 1))) % np;
+    }
+    return { n: src.n, lead: src.lead, hits };
+  }
+
   // turn a decision into hits: a phrase the human played with that number of hits,
   // stretched to the human's current gap and played at the human's dynamics
   realise (d) {
     const n = d.n;
-    let src = d.copy && d.copy.n === n ? d.copy : null;
+    let src = d.src && d.src.n === n ? d.src : d.copy && d.copy.n === n ? d.copy : null;
     if (!src) src = this.pickRecent(this.bank[n]);
     // triples and quadruples are denser than pairs: the human's own gap for this number of
     // hits, or the pair gap scaled as players do (GAP_RATIO)
@@ -578,7 +654,9 @@ class Engine {
       // the human's shape is kept: empty places inside and at the start (D42)
       const own = n > 1 ? minGap(src.hits.map(h => h.dt)) : (this.pairGap ?? gap);
       const k = d.copy ? 1 : (own > 0.005 ? gap / own : 1);
-      const lead = (src.lead || 0) * (n > 1 ? k : 1);
+      // empty places at the start only before single hits and pairs: triples and quadruples
+      // keep their empty places inside only
+      const lead = n >= 3 ? 0 : (src.lead || 0) * (n > 1 ? k : 1);
       hits = src.hits.map(h => ({ dt: lead + h.dt * k, vel: h.lvl, plank: h.plank }));
     } else if (n >= 3 && this.bank[2].length) {
       // a figure the human has not played yet: built from the human's pairs (a quadruple is two
@@ -590,6 +668,8 @@ class Engine {
     } else {
       hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
     }
+    // the shape played, for the motif (D53)
+    d.used = { n, lead: 0, hits: hits.map(h => ({ dt: h.dt, lvl: h.vel, plank: h.plank })) };
     // dynamics: the shape of the phrase, at the human's current level (consensus, D34)
     const lvl = this.levelEMA();
     if (lvl !== null && n > 0) {
