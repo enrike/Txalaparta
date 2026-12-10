@@ -5,7 +5,7 @@
 The machine plays recorded hits of a real txalaparta. The app comes with one set
 (`0salazar4`), but it sounds much better with your own txalaparta.
 
-The easy way is **Record my txalaparta…** (under the circle) in the app: hit each plank about ten
+The easy way is **PLANKS → Record my txalaparta…** in the app: hit each plank about ten
 times, soft to loud, and the app cuts the hits, uses them and learns to recognise your planks.
 **Download (.zip)** saves that set as a folder you can load again or edit.
 

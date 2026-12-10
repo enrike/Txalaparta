@@ -84,7 +84,6 @@ input[type=range]{accent-color:var(--dark)}
 #calib{position:fixed;left:16px;bottom:16px;width:420px;display:none;z-index:30}#calib.show{display:block}
 #calib .in{max-height:calc(100vh - 90px);overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 10px 30px #0f172a55;padding:12px 14px;font-size:13px;line-height:1.45}
 #calib h1{margin:0 0 4px;font-size:16px}#calib p{margin:2px 0 6px;color:#475569}
-#bCalib{display:block;margin:6px auto 0}
 @media (max-width:700px){#calib{left:0;right:0;bottom:0;width:auto}#calib .in{max-height:55vh;border-radius:12px 12px 0 0}}
 .calrow{display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--lb);border-radius:6px;margin:6px 0;transition:background .1s}
 .calrow>b{width:64px}.calrow.hit{background:#dcfce7}.calst{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -138,8 +137,7 @@ input[type=range]{accent-color:var(--dark)}
 <div id="wrap">
   <div id="main">
     <div id="stage">
-      <div><div id="circleBox"><canvas id="circle"></canvas></div>
-        <button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
+      <div id="circleBox"><canvas id="circle"></canvas></div>
       <div id="status">
         <div class="stats"><div class="stat"><b class="big" id="sBar">0</b><span data-t="bar"></span></div>
         <div class="stat"><b class="big" id="sTempo">–</b><span data-t="bars/min"></span></div>
@@ -184,6 +182,7 @@ input[type=range]{accent-color:var(--dark)}
     <div class="card"><h3 data-t="PLANKS"></h3>
       <div class="row"><span id="setInfo" class="mono"></span></div>
       <div class="row"><span id="recInfo" class="muted"></span></div>
+      <div class="row"><button class="btn small dark" id="bCalib" data-t="Record my txalaparta…"></button></div>
       <div class="row"><button class="btn small" id="bFolder" data-t="Load folder…"></button><button class="btn small" id="bDefault" data-t="Default sounds"></button><button class="btn small" id="bHowTo" data-t="How to record them"></button><input type="file" id="fFolder" webkitdirectory multiple hidden></div>
     </div>
     <div class="card"><h3 data-t="SETTINGS"></h3>
