@@ -195,7 +195,7 @@ with it (D24).
 
 ### 3.7 Calibration and plank recognition (step 3)
 
-**Record my txalaparta** (PLANKS card) records each plank in turn: the player hits it about
+**Record my txalaparta** (button under the circle; a floating panel, a bottom sheet on phones, so the circle and the score stay in sight) records each plank in turn: the player hits it about
 ten times, soft to loud, and the take stops by itself after 12 hits. The detector records the
 raw input with the frame of its first sample, so each detected hit is cut out of the
 recording (from 3 ms before the attack until it has decayed by 45 dB or the next hit comes,
