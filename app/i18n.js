@@ -16,6 +16,8 @@
     'phrases learnt': 'frases aprendidas',
     'INPUT': 'ENTRADA', 'Source': 'Fuente', 'Microphone': 'Micrófono', 'Virtual player': 'Intérprete virtual',
     'Threshold': 'Umbral', 'Min. level': 'Nivel mínimo', 'Round trip': 'Ida y vuelta', 'Measure latency': 'Medir latencia',
+    'vp-intro': 'Para probar la app sin txalaparta: un intérprete simulado que toca tu parte. No hace falta para tocar.',
+    'Virtual player shown': 'Intérprete virtual visible', 'Virtual player hidden': 'Intérprete virtual oculto',
     'VIRTUAL PLAYER': 'INTÉRPRETE VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
     'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'rhythms of the videos': 'ritmos de los vídeos', 'Follows the machine': 'Sigue a la máquina',
     'Direct (no speaker)': 'Directo (sin altavoz)',
@@ -75,6 +77,8 @@
     'phrases learnt': 'esaldi ikasita',
     'INPUT': 'SARRERA', 'Source': 'Iturria', 'Microphone': 'Mikrofonoa', 'Virtual player': 'Txalapartari birtuala',
     'Threshold': 'Atalasea', 'Min. level': 'Gutxieneko maila', 'Round trip': 'Joan-etorria', 'Measure latency': 'Neurtu latentzia',
+    'vp-intro': 'Aplikazioa txalapartarik gabe probatzeko: zure zatia jotzen duen txalapartari simulatua. Ez da behar jotzeko.',
+    'Virtual player shown': 'Txalapartari birtuala ikusgai', 'Virtual player hidden': 'Txalapartari birtuala ezkutatuta',
     'VIRTUAL PLAYER': 'TXALAPARTARI BIRTUALA', 'Play': 'Jo', 'Stop': 'Gelditu', 'Tempo': 'Tempoa', 'Style': 'Estiloa',
     'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'rhythms of the videos': 'bideoetako erritmoak', 'Follows the machine': 'Makinari jarraitzen dio',
     'Direct (no speaker)': 'Zuzenean (bozgorailurik gabe)',
@@ -124,6 +128,7 @@
   if (!tables[lang]) lang = 'en';
   const EN = {
     'midi-info': 'In: pads, note 36 = plank 1 and upwards (instead of the microphone). Out: the hits as notes, human on channel 1 and machine on channel 2.',
+    'vp-intro': 'For testing the app without a txalaparta: a simulated player that plays your part. Not needed to play.',
     'calib-intro': 'Per plank: press Record and hit it 8–12 times, soft to loud, letting each hit ring. Hit where you play. It stops after 12. No other sounds. The machine will play with your sounds and know which plank you hit.' };
   tables.en = EN;
   const t = (s) => (tables[lang] && tables[lang][s]) || s;

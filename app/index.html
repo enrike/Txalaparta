@@ -195,7 +195,8 @@ input[type=range]{accent-color:var(--dark)}
       <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
         <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
     </div>
-    <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
+    <div class="card" id="vpCard" hidden><h3 data-t="VIRTUAL PLAYER"></h3>
+      <p class="muted" style="margin:0 0 6px;font-size:12px" data-t="vp-intro"></p>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
       <div class="row"><label data-t="Style"></label><select id="vStyle"><option value="steady" data-t="steady (2 hits)"></option><option value="varied" data-t="varied"></option><option value="wild" data-t="improviser"></option><optgroup data-tl="rhythms of the videos" label="rhythms of the videos"><option value="txakun">txakun</option><option value="hutsune">hutsune</option><option value="ttan">ttan</option><option value="tukutun">tukutun</option><option value="takataka">takataka</option><option value="lauko">lauko</option></optgroup></select></div>
@@ -211,20 +212,20 @@ input[type=range]{accent-color:var(--dark)}
 <div id="calib"><div class="in" id="calIn"></div></div>
 <div id="toasts"></div>
 
-<script>window.TXALA_V = '7cda30d';</script>
-<script src="i18n.js?v=7cda30d"></script>
-<script src="../engine/tempo.js?v=7cda30d"></script>
-<script src="../engine/memory.js?v=7cda30d"></script>
-<script src="../engine/samples.js?v=7cda30d"></script>
-<script src="../engine/virtual-player.js?v=7cda30d"></script>
-<script src="../engine/engine.js?v=7cda30d"></script>
-<script src="../engine/planks.js?v=7cda30d"></script>
-<script src="../engine/calib.js?v=7cda30d"></script>
-<script src="../engine/midifile.js?v=7cda30d"></script>
-<script src="../engine/session.js?v=7cda30d"></script>
-<script src="../audio/detector-worklet.js?v=7cda30d"></script>
-<script src="views.js?v=7cda30d"></script>
-<script src="calibrate.js?v=7cda30d"></script>
-<script src="app.js?v=7cda30d"></script>
+<script>window.TXALA_V = 'a970b89';</script>
+<script src="i18n.js?v=a970b89"></script>
+<script src="../engine/tempo.js?v=a970b89"></script>
+<script src="../engine/memory.js?v=a970b89"></script>
+<script src="../engine/samples.js?v=a970b89"></script>
+<script src="../engine/virtual-player.js?v=a970b89"></script>
+<script src="../engine/engine.js?v=a970b89"></script>
+<script src="../engine/planks.js?v=a970b89"></script>
+<script src="../engine/calib.js?v=a970b89"></script>
+<script src="../engine/midifile.js?v=a970b89"></script>
+<script src="../engine/session.js?v=a970b89"></script>
+<script src="../audio/detector-worklet.js?v=a970b89"></script>
+<script src="views.js?v=a970b89"></script>
+<script src="calibrate.js?v=a970b89"></script>
+<script src="app.js?v=a970b89"></script>
 </body>
 </html>

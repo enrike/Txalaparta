@@ -22,7 +22,7 @@
   };
   // the session settings (engine/session.js) plus those of this computer
   const S = Object.assign({}, SESSION_DEFAULTS, {
-    roundTrip: 0.12, vDirect: false, device: '', vol: 1, answer: true, wake: false,
+    roundTrip: 0.12, vDirect: false, device: '', vol: 1, answer: true, wake: false, showVP: false,
     midi: false, midiIn: '', midiOut: '',
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
@@ -501,6 +501,22 @@
     if (eng) eng.set(engParams());
   }
   $('bVP').onclick = () => { if (!ctx) return; vp ? vpStop() : vpStart(); };
+  // the virtual player is a testing tool: hidden unless asked for (Shift+V, or five taps on the version)
+  function showVP (on) {
+    S.showVP = on; save();
+    $('vpCard').hidden = !on;
+    if (!on && vp) vpStop();
+  }
+  $('vpCard').hidden = !S.showVP;
+  const toggleVP = () => { showVP(!S.showVP); toast(t(S.showVP ? 'Virtual player shown' : 'Virtual player hidden')); };
+  document.addEventListener('keydown', (e) => {
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'v' && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) toggleVP();
+  });
+  let verTaps = [];
+  $('ver').addEventListener('click', () => {
+    const now = performance.now(); verTaps = verTaps.filter(x => now - x < 2500); verTaps.push(now);
+    if (verTaps.length >= 5) { verTaps = []; toggleVP(); }
+  });
 
   // ---------------------------------------------------------------- latency measurement
   function measureLatency () {
@@ -855,7 +871,7 @@
 <h2>ANSWER</h2><p><b>Intention</b> is the new behaviour; <b>Initiative</b> goes from only following (0) to leading (1). <b>Imitation</b> repeats your last phrase; the <b>Memory</b> modes are the Markov chains of the old version.</p>
 <h2>MEMORY</h2><p>What the machine has learnt is kept in this browser and can be exported to a file and imported again (to reuse a style).</p>
 <h2>INPUT</h2><p>The line under the microphone says whether it is really delivering sound. Raise <b>Threshold</b> if it detects hits that are not there, lower it if it misses some. <b>Min. level</b> ignores quieter sounds.</p>
-<h2>VIRTUAL PLAYER</h2><p>A simulated player to try the app without a txalaparta. <b>Direct</b> sends it straight to the detector, without speaker and microphone.</p>
+<h2>VIRTUAL PLAYER</h2><p>A simulated player for testing the app without a txalaparta; it is not needed to play. It is hidden: show or hide it with <b>Shift+V</b>, or by tapping the version number five times. <b>Direct</b> sends it straight to the detector, without speaker and microphone. <b>Follows the machine</b> is how readily it takes up the machine's proposals and timing.</p>
 <h2 id="hPlanks">PLANKS: your own sounds</h2><p><b>Record my txalaparta…</b> (under the circle) is the easy way: hit each plank about ten times, soft to loud, and the app cuts the hits, uses them as the machine's sounds and learns to recognise which plank you hit (your hits then show one shade per plank in the score, and the machine answers with the planks you use). <b>Test recognition</b> shows which plank it hears. The set is kept in this browser; <b>Download (.zip)</b> saves it as a folder of WAV files.</p><p>You can also prepare the sounds yourself: put one file per hit in a folder and load it with <b>Load folder…</b>. Names: <code>plankPZL.wav</code> (or .mp3…), where <b>P</b> = plank (0–9), <b>Z</b> = zone along the plank, from the end towards the centre (0–4), <b>L</b> = level from the softest hit to the loudest (0–9). One zone per plank and 3–5 levels are enough.</p>
 <p>Record in a quiet room, mono, with your own sticks: several hits per spot, soft to loud, letting each one ring out. Cut each hit from just before the attack until it dies out, add a short fade-out, and normalise every file (the app sets the volume). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.md" target="_blank" rel="noopener">Full guide</a>.</p>
 <h2>SETTINGS: sessions</h2><p>A session keeps the settings, what the machine has learnt and the sound set. <b>Save</b> writes it to a JSON file and adds it to the list; <b>Import</b> adds session files; picking one in the list applies it (picking it again reloads it); <b>×</b> removes it from the list (the file is kept). <b>new session</b> starts from scratch (default settings, empty memory) and <b>reset to default</b> only resets the settings; both need two clicks. The microphone, the round trip, the volume and MIDI belong to this computer and are not saved in sessions. A sound set loaded from a folder has to be loaded again.</p>
@@ -872,7 +888,7 @@
 <h2>RESPUESTA</h2><p><b>Intención</b> es el comportamiento nuevo; <b>Iniciativa</b> va de solo seguir (0) a llevar la iniciativa (1). <b>Imitación</b> repite tu última frase; los modos <b>Memoria</b> son las cadenas de Markov de la versión antigua.</p>
 <h2>MEMORIA</h2><p>Lo que ha aprendido la máquina se guarda en este navegador y se puede exportar a un archivo e importar de nuevo (para reutilizar un estilo).</p>
 <h2>ENTRADA</h2><p>La línea bajo el micrófono dice si de verdad está llegando sonido. Sube el <b>Umbral</b> si detecta golpes que no existen y bájalo si se le escapan. <b>Nivel mínimo</b> ignora los sonidos más débiles.</p>
-<h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono.</p>
+<h2>INTÉRPRETE VIRTUAL</h2><p>Un intérprete simulado para probar la app sin txalaparta; no hace falta para tocar. Está oculto: se muestra o se oculta con <b>Mayús+V</b>, o tocando cinco veces el número de versión. <b>Directo</b> lo manda directamente al detector, sin altavoz ni micrófono. <b>Sigue a la máquina</b> es cuánto acepta las propuestas y el tempo de la máquina.</p>
 <h2 id="hPlanks">TABLAS: tus propios sonidos</h2><p><b>Grabar mi txalaparta…</b> (bajo el círculo) es lo más fácil: golpea cada tabla unas diez veces, de suave a fuerte, y la app corta los golpes, los usa como sonidos de la máquina y aprende a reconocer qué tabla tocas (en la partitura tus golpes salen con un tono por tabla y la máquina responde con las tablas que usas). <b>Probar reconocimiento</b> muestra qué tabla oye. El juego se guarda en este navegador; <b>Descargar (.zip)</b> lo guarda como una carpeta de WAV.</p><p>También puedes preparar los sonidos tú: pon un archivo por golpe en una carpeta y cárgala con <b>Cargar carpeta…</b>. Nombres: <code>plankPZL.wav</code> (o .mp3…), donde <b>P</b> = tabla (0–9), <b>Z</b> = zona de la tabla, del extremo hacia el centro (0–4), <b>L</b> = nivel, del golpe más suave al más fuerte (0–9). Con una zona por tabla y 3–5 niveles basta.</p>
 <p>Graba en una habitación silenciosa, en mono y con tus makilas: varios golpes en cada sitio, de suave a fuerte, dejando que cada uno suene hasta el final. Corta cada golpe desde justo antes del ataque hasta que se apaga, ponle un fade-out corto y normaliza cada archivo (el volumen lo pone la app). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.es.md" target="_blank" rel="noopener">Guía completa</a>.</p>
 <h2>AJUSTES: sesiones</h2><p>Una sesión guarda los ajustes, lo que ha aprendido la máquina y el juego de sonidos. <b>Guardar</b> la escribe en un archivo JSON y la añade a la lista; <b>Importar</b> añade archivos de sesión; al elegir una en la lista se aplica (si la eliges otra vez, se recarga); <b>×</b> la quita de la lista (el archivo no se borra). <b>nueva sesión</b> empieza de cero (ajustes por defecto, memoria vacía) y <b>valores por defecto</b> solo reinicia los ajustes; los dos necesitan dos clics. El micrófono, el ida y vuelta, el volumen y el MIDI son de este ordenador y no se guardan en las sesiones. Un juego de sonidos cargado de una carpeta hay que volver a cargarlo.</p>
@@ -889,7 +905,7 @@
 <h2>ERANTZUNA</h2><p><b>Asmoa</b> portaera berria da; <b>Ekimena</b> jarraitze hutsetik (0) gidatzera (1) doa. <b>Imitazioa</b>k zure azken esaldia errepikatzen du; <b>Memoria</b> moduak bertsio zaharreko Markov kateak dira.</p>
 <h2>MEMORIA</h2><p>Makinak ikasitakoa nabigatzaile honetan gordetzen da, eta fitxategi batera esportatu eta berriro inportatu daiteke (estilo bat berrerabiltzeko).</p>
 <h2>SARRERA</h2><p>Mikrofonoaren azpiko lerroak esaten du benetan soinua iristen ari den. Igo <b>Atalasea</b> ez dauden kolpeak hautematen baditu, eta jaitsi kolperen bat galtzen badu. <b>Gutxieneko maila</b>k soinu ahulenak alde batera uzten ditu.</p>
-<h2>TXALAPARTARI BIRTUALA</h2><p>Txalapartari simulatu bat, aplikazioa txalapartarik gabe probatzeko. <b>Zuzenean</b> aukerak hautemaileari zuzenean bidaltzen dio, bozgorailurik eta mikrofonorik gabe.</p>
+<h2>TXALAPARTARI BIRTUALA</h2><p>Txalapartari simulatu bat, aplikazioa txalapartarik gabe probatzeko; ez da behar jotzeko. Ezkutatuta dago: <b>Maius+V</b> sakatuta erakusten edo ezkutatzen da, edo bertsio-zenbakia bost aldiz ukituta. <b>Zuzenean</b> aukerak hautemaileari zuzenean bidaltzen dio, bozgorailurik eta mikrofonorik gabe. <b>Makinari jarraitzen dio</b>: makinaren proposamenak eta tempoa zenbat onartzen dituen.</p>
 <h2 id="hPlanks">OHOLAK: zure soinuak</h2><p><b>Grabatu nire txalaparta…</b> (zirkuluaren azpian) da modurik errazena: jo ohol bakoitza hamar bat aldiz, leunetik gogorrera, eta aplikazioak kolpeak mozten ditu, makinaren soinu gisa erabiltzen ditu eta zein ohol jotzen duzun ezagutzen ikasten du (partituran zure kolpeak ohol bakoitzeko tonu batekin agertzen dira, eta makinak zuk erabiltzen dituzun oholekin erantzuten du). <b>Probatu ezagutza</b>k zein ohol entzuten duen erakusten du. Multzoa nabigatzaile honetan gordetzen da; <b>Deskargatu (.zip)</b> aukerak WAV karpeta gisa gordetzen du.</p><p>Soinuak zuk zeuk ere presta ditzakezu: jarri kolpe bakoitzeko fitxategi bat karpeta batean eta kargatu <b>Kargatu karpeta…</b> botoiarekin. Izenak: <code>plankPZL.wav</code> (edo .mp3…), non <b>P</b> = ohola (0–9), <b>Z</b> = oholaren gunea, muturretik erdirantz (0–4), <b>L</b> = maila, kolperik leunenetik gogorrenera (0–9). Ohol bakoitzeko gune bat eta 3–5 maila nahikoak dira.</p>
 <p>Grabatu gela isil batean, mono-n eta zure makilekin: hainbat kolpe leku bakoitzean, leunetik gogorrera, bakoitza amaitu arte jotzen utzita. Moztu kolpe bakoitza erasoaren aurretik apur bat hasita, itzali arte; jarri fade-out labur bat eta normalizatu fitxategi bakoitza (bolumena aplikazioak jartzen du). <a href="https://github.com/enrike/Txalaparta/blob/web-audio-test/docs/SAMPLES.eu.md" target="_blank" rel="noopener">Gida osoa</a>.</p>
 <h2>EZARPENAK: saioak</h2><p>Saio batek ezarpenak, makinak ikasitakoa eta soinu multzoa gordetzen ditu. <b>Gorde</b> aukerak JSON fitxategi batean idazten du eta zerrendara gehitzen du; <b>Inportatu</b> aukerak saio fitxategiak gehitzen ditu; zerrendan bat aukeratzean aplikatzen da (berriro aukeratzen baduzu, berriz kargatzen da); <b>×</b> zerrendatik kentzen du (fitxategia ez da ezabatzen). <b>saio berria</b> hutsetik hasten da (ezarpen lehenetsiak, memoria hutsa) eta <b>balio lehenetsiak</b> ezarpenak bakarrik berrezartzen ditu; biek bi klik behar dituzte. Mikrofonoa, joan-etorria, bolumena eta MIDIa ordenagailu honenak dira eta ez dira saioetan gordetzen. Karpeta batetik kargatutako soinu multzoa berriro kargatu behar da.</p>
