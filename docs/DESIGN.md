@@ -85,7 +85,9 @@ human's phrase) the machine plays Y". The 0→0 case is forced to 2.
   phrase should have started X ms ago") and does not go wild after a pause.
 - **The machine recognises its own sound**: it knows what it played and when, so hits that match
   its own (plus the measured latency) are ignored, instead of muting the input. The round-trip
-  latency is measured continuously from those same hits.
+  latency is measured continuously from those same hits. It also learns how loud its own hits
+  reach the microphone, so hits quieter than its expected echo while its sound rings are ignored
+  too (D45: phone speakers next to the microphone).
 - **Unified calibration**: recording hits of each plank produces both the sample set and the
   examples used to recognise planks (several examples per plank, spectral features instead of
   chroma, nearest neighbour with a confidence value).
@@ -149,7 +151,7 @@ alternation of phrases.
 
 ### 3.4 App structure (one window instead of many)
 
-- Top bar: Txalaparta + version, Listen, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help.
+- Top bar: Txalaparta + version, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help.
 - Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
   doing) with a small circle, and the score, which takes most of the space, also on phones
   (hit height = level, input audio behind; zoom, groups and audio on/off, MIDI export).
@@ -224,7 +226,7 @@ recognition (it is not the player's txalaparta).
 **Sessions** follow the ixi guide (§5): a JSON file (`"app": "Txalaparta"`, `"type": "session"`,
 a version) with the settings of the ANSWER, MEMORY, INPUT detection, VIRTUAL PLAYER and score
 controls, the memory, and the name of the sound set (`engine/session.js`). Settings that belong
-to the computer (microphone, round trip, volume, MIDI ports) and the Listen/Answer switches are
+to the computer (microphone, round trip, volume, MIDI ports, screen on) and the Answer switch are
 not saved, so switching sessions never starts or stops anything. The SETTINGS card has the
 guide's layout: session list, `×`, Save, Import, *new session* (default settings and empty
 memory, keeps the sounds) and *reset to default* (settings only); both need two clicks.

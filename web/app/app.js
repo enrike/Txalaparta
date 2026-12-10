@@ -22,7 +22,7 @@
   };
   // the session settings (engine/session.js) plus those of this computer
   const S = Object.assign({}, SESSION_DEFAULTS, {
-    roundTrip: 0.12, vDirect: false, device: '', vol: 1, listen: true, answer: true,
+    roundTrip: 0.12, vDirect: false, device: '', vol: 1, answer: true, wake: false,
     midi: false, midiIn: '', midiOut: '',
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
@@ -66,7 +66,7 @@
   }
 
   function onPlay (h) {
-    playSample(h.plank, h.vel, h.playAt, master);
+    const env = playSample(h.plank, h.vel, h.playAt, master);
     const amp = Math.pow(10, (-36 + 30 * h.vel) / 20);
     M.machine.push({ t: h.t, amp, lvl: h.vel, plank: h.plank, bar: h.bar });
     logPush('machine', { t: h.t, lvl: h.vel, plank: h.plank });
@@ -79,6 +79,7 @@
       if (machineBars.size > 32) machineBars.delete(machineBars.keys().next().value);
     }
     mb.n++; mb.vel += h.vel; mb.planks.push(h.plank); mb.group.t1 = Math.max(mb.group.t1, h.t);
+    return env;
   }
 
   let curGroup = null, lastHitN = null, memDirty = false;
@@ -243,6 +244,14 @@
     if (eng) { eng.reset(); machineBars.clear(); midiQ.length = 0; }
     if (!noMic()) await openMic(S.device).catch(micError);
   }
+  // keep the screen on while the app is in front (setting of this device)
+  let wakeLock = null;
+  async function keepAwake () {
+    if (!S.wake) { if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } return; }
+    if (wakeLock || document.hidden || !navigator.wakeLock) return;
+    try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
   document.addEventListener('visibilitychange', () => document.hidden ? goAway() : comeBack());
   window.addEventListener('pagehide', goAway);
   window.addEventListener('pageshow', () => { if (!document.hidden) comeBack(); });
@@ -266,6 +275,13 @@
     let a = 0; while (a < d.length && Math.abs(d[a]) < 0.1 * pk) a++;
     return (buf._att = a / buf.sampleRate);
   }
+  function envOf (buf) {      // peaks of 10 ms steps from the attack, for the self filter (D45)
+    if (buf._env) return buf._env;
+    const d = buf.getChannelData(0), st = Math.round(0.01 * buf.sampleRate), a0 = Math.round(attackOf(buf) * buf.sampleRate);
+    const n = Math.min(80, Math.ceil((d.length - a0) / st)), env = new Float32Array(Math.max(n, 1));
+    for (let k = 0; k < n; k++) { let m = 0; for (let i = a0 + k * st; i < Math.min(d.length, a0 + (k + 1) * st); i++) m = Math.max(m, Math.abs(d[i])); env[k] = m; }
+    return (buf._env = env);
+  }
   function playSample (plank, vel, when, dest, extraDest) {
     if (!chooser) return;
     const c = chooser.choose(plank, vel);
@@ -276,6 +292,8 @@
     const g = ctx.createGain(); g.gain.value = 0.15 + 0.85 * vel;
     s.connect(g); g.connect(dest); if (extraDest) g.connect(extraDest);
     s.start(Math.max(ctx.currentTime, when - attackOf(buf)));
+    const k = g.gain.value * (dest === master ? S.vol : 1);
+    return Array.from(envOf(buf), v => v * k);
   }
   async function decodeSet (names, getBytes) {
     const files = groupSampleNames(names);
@@ -366,7 +384,7 @@
     } else if (m.type === 'onset') {
       if (calHook) { calHook(m); return; }
       if (measuring) { measuring.onset(m.t); return; }
-      if (!S.listen || !eng) return;
+      if (!eng) return;
       const r = classifier ? classifier.classify(m.feat) : null;
       eng.hit({ t: m.t, amp: m.amp, plank: r ? r.plank : undefined });
     } else if (calHook) calHook(m);
@@ -414,8 +432,8 @@
     if (!ctx || !eng) return;
     const now = ctx.currentTime;
     // MIDI hits go in once the engine's clock (DET_LAG behind) has reached them
-    while (midiQ.length && midiQ[0].t <= now - DET_LAG) { const h = midiQ.shift(); if (S.listen && !measuring) eng.hit(h); }
-    if (S.listen && !measuring) eng.tick(now - DET_LAG);
+    while (midiQ.length && midiQ[0].t <= now - DET_LAG) { const h = midiQ.shift(); if (!measuring) eng.hit(h); }
+    if (!measuring) eng.tick(now - DET_LAG);
     vpTick(now);
     // the virtual player hears the machine's phrases when they start
     for (const mb of machineBars.values()) {
@@ -619,7 +637,7 @@
     const b = $(id), show = () => b.classList.toggle('on', S[key]);
     b.onclick = () => { S[key] = !S[key]; show(); save(); after && after(); }; show();
   };
-  toggleBtn('bListen', 'listen', () => { if (!S.listen && eng) { eng.reset(); machineBars.clear(); } });
+  bindCheck('pWake', 'wake', keepAwake); keepAwake();
   toggleBtn('bAnswer', 'answer', toEngine);
   $('bReset').onclick = () => {
     if (!eng) return;

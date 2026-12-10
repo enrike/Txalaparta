@@ -5,7 +5,7 @@ const { VirtualPlayer, seeded } = require('../virtual-player.js');
 
 // ---------------------------------------------------------------- simulation
 function simulate ({ seconds = 120, seed: seed0 = 1, player = {}, params = {}, inLat = 0.05, outLat = 0.085,
-  rtGuess = null, feedback = true, miss = 0 }) {
+  rtGuess = null, feedback = true, miss = 0, phone = false }) {
   const seed = seed0 + 1000 * (+process.env.SEED_OFFSET || 0);
   const rng = seeded(seed), prng = seeded(seed * 7 + 3), erng = seeded(seed * 13 + 5);
   const R = inLat + outLat;
@@ -22,7 +22,13 @@ function simulate ({ seconds = 120, seed: seed0 = 1, player = {}, params = {}, i
       let m = machineByBar.get(h.bar);
       if (!m) { m = { bar: h.bar, start: real, hits: [] }; machineByBar.set(h.bar, m); log.machine.push(m); heard.push(m); }
       m.hits.push({ real, vel: h.vel, plank: h.plank });
-      if (feedback) queue.push({ d: h.playAt + R + (rng() - 0.5) * 0.002, hit: { amp: 0.2 * h.vel, plank: h.plank }, own: true });
+      if (feedback && !phone) queue.push({ d: h.playAt + R + (rng() - 0.5) * 0.002, hit: { amp: 0.2 * h.vel, plank: h.plank }, own: true });
+      if (feedback && phone) {
+        // phone: speaker next to the microphone, loud echo, jittery output, the ring re-triggers the detector
+        const d = h.playAt + R + (rng() - 0.5) * 0.04, a = 0.25 * (0.15 + 0.85 * h.vel);
+        queue.push({ d, hit: { amp: a, plank: h.plank }, own: true });
+        for (const [dt, k] of [[0.08, 0.55], [0.17, 0.3], [0.33, 0.12]]) if (rng() < 0.7) queue.push({ d: d + dt + (rng() - 0.5) * 0.02, hit: { amp: a * k, plank: h.plank }, own: true });
+      }
     },
     onEvent: (e) => { log.events.push(e); if (e.type === 'latency') log.latency.push(e.roundTrip); },
   });

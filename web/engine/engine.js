@@ -31,6 +31,7 @@ class Engine {
       timing: 0.5,           // where the answer starts, as a fraction of the bar after the human phrase start
       hutsune: true,         // detect empty phrases of the human
       selfFilter: true,      // ignore the machine's own hits heard through the microphone
+      echoMargin: 2.5,       // a hit quieter than this times the machine's expected echo is its echo (D45)
       autoLatency: true,     // measure the round trip from those hits
       roundTrip: 0.1,        // s, speaker → microphone (initial value, then measured)
       numPlanks: 3,
@@ -49,7 +50,8 @@ class Engine {
     this.seq = [];                         // alternating symbols h, m, h, m…
     this.bar = 0;
     this.lastActivity = null;
-    this.own = [];                         // machine hits waiting to be heard: {X, matched}
+    this.own = [];                         // machine hits waiting to be heard: {X, vel, env, matched}
+    this.echoR = [];                       // microphone level / output level of matched machine hits
     this.ownMatches = 0;
     this.latErr = [];
     this.latFixed = false;
@@ -88,7 +90,7 @@ class Engine {
   // ---------------------------------------------------------------- input
   hit (h) {
     const t = h.t;
-    if (this.params.selfFilter && this.matchOwn(t)) return;
+    if (this.params.selfFilter && this.matchOwn(t, h.amp)) return;
     this.lastActivity = t;
     this.trackLevel(h.amp);
     if (this.cur && t - this.cur.hits[this.cur.hits.length - 1].t <= this.phraseGap()) {
@@ -110,43 +112,76 @@ class Engine {
       this.reset();
       this.emit('reset', { reason: 'silence' });
     }
-    this.own = this.own.filter(o => o.X > now - 0.3);
+    this.own = this.own.filter(o => o.X > now - ECHO_SPAN);
   }
 
-  // is this hit one of the machine's own, coming back through the microphone?
-  matchOwn (t) {
+  // Is this hit one of the machine's own, coming back through the microphone? (D45)
+  // Timing: each machine hit is matched once, near the moment it should be heard. Level: the
+  // microphone level of the machine's hits is learned (echo gain); while a machine hit rings,
+  // any hit quieter than its expected echo (times echoMargin) is taken as its echo, and a hit at
+  // the matching moment far louder than the echo is the human's.
+  matchOwn (t, amp) {
     const sure = this.latFixed;
     const lo = sure ? 0.03 : 0.07, hi = sure ? 0.07 : 0.12;
-    // each machine hit is matched once; an already matched one only hides its own tail
+    const g = this.echoGain();
     let best = null;
     for (const o of this.own) {
       if (o.matched) continue;
       if (t >= o.X - lo && t <= o.X + hi && (!best || Math.abs(t - o.X) < Math.abs(t - best.X))) best = o;
     }
+    if (best && g && amp > ECHO_LOUD * g * this.echoRef(best, t - best.X)) best = null;
     if (!best) {
-      const tail = this.own.some(o => o.matched && t >= o.at && t <= o.at + 0.04);
-      if (tail) this.emit('own', { t, tail: true });
-      return tail;
+      let echo;
+      if (g && amp !== undefined) {
+        let E = 0;
+        for (const o of this.own) if (t > o.X - lo && t < o.X + ECHO_SPAN) E = Math.max(E, g * this.echoRef(o, t - o.X));
+        echo = amp < this.params.echoMargin * E;
+      } else echo = this.own.some(o => o.matched && t >= o.at && t <= o.at + 0.04);
+      if (echo) this.emit('own', { t, tail: true });
+      return echo;
     }
-    if (!best.matched) {
-      best.matched = true; best.at = t;
-      const e = t - best.X;
-      this.ownMatches++;
-      if (this.params.autoLatency) {
-        // first the median of a few errors, then small steps
-        this.latErr.push(e);
-        if (this.latErr.length >= 5) {
-          const s = this.latErr.slice().sort((a, b) => a - b), m = s[2];
-          const step = this.latFixed ? Math.max(-0.005, Math.min(0.005, 0.5 * m)) : m;
-          this.params.roundTrip = Math.max(0, this.params.roundTrip + step);
-          this.latFixed = true;
-          this.latErr = [];
-          this.emit('latency', { t, roundTrip: this.params.roundTrip, error: m });
-        }
+    best.matched = true; best.at = t;
+    const e = t - best.X;
+    this.ownMatches++;
+    if (amp > 0) {
+      this.echoR.push(amp / this.echoRef(best, e));
+      if (this.echoR.length > 9) this.echoR.shift();
+    }
+    if (this.params.autoLatency) {
+      // first the median of a few errors, then small steps
+      this.latErr.push(e);
+      if (this.latErr.length >= 5) {
+        const s = this.latErr.slice().sort((a, b) => a - b), m = s[2];
+        const step = this.latFixed ? Math.max(-0.005, Math.min(0.005, 0.5 * m)) : m;
+        this.params.roundTrip = Math.max(0, this.params.roundTrip + step);
+        this.latFixed = true;
+        this.latErr = [];
+        this.emit('latency', { t, roundTrip: this.params.roundTrip, error: m });
       }
     }
     this.emit('own', { t });
     return true;
+  }
+
+  // microphone level per unit of output level (median of the last matched machine hits)
+  echoGain () {
+    if (this.echoR.length < 3) return 0;
+    const s = this.echoR.slice().sort((a, b) => a - b);
+    return s[s.length >> 1];
+  }
+
+  // output level of machine hit o, tau s after it should be heard, as the detector measures it
+  // (peak over its 40 ms window); env: the played sample's envelope, 10 ms steps from the attack
+  echoRef (o, tau) {
+    tau = Math.max(0, tau);
+    if (o.env) {
+      const k = Math.floor(tau / 0.01);
+      let m = 0;
+      for (let j = k; j < k + 5 && j < o.env.length; j++) m = Math.max(m, o.env[j]);
+      return Math.max(m, 1e-6);
+    }
+    const p = 0.15 + 0.85 * o.vel;
+    return tau <= 0.04 ? p : p * Math.exp(-(tau - 0.04) / 0.15);
   }
 
   trackLevel (amp) {
@@ -327,8 +362,8 @@ class Engine {
     const hits = d.n ? this.realise(d) : [];
     for (const h of hits) {
       const t = X + h.dt;
-      this.own.push({ X: t, matched: false });
-      this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: pd.bar });
+      const env = this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: pd.bar });
+      this.own.push({ X: t, vel: h.vel, env: env && env.length ? env : null, matched: false });
     }
     this.emit('answer', { t: X, bar: pd.bar, n: d.n, mode: d.mode, role, late, to,
       proposal: this.intent.proposal ? { kind: this.intent.proposal.type, target: this.intent.proposal.target, bar: this.intent.proposal.bars } : null,
@@ -518,6 +553,8 @@ class Engine {
 
 // s before an answer is played (detected timeline, minus the round trip) when it is decided
 const DECIDE_MARGIN = 0.03;
+const ECHO_SPAN = 0.8;    // s a machine hit is followed after it should be heard
+const ECHO_LOUD = 4;      // at the matching moment, louder than this times the echo: the human's
 
 // smallest gap between consecutive times
 function minGap (ts) { let m = Infinity; for (let i = 1; i < ts.length; i++) m = Math.min(m, ts[i] - ts[i - 1]); return m; }

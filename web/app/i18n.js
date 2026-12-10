@@ -2,7 +2,7 @@
 // Txalaparta — UI translations (English, Spanish, Basque). Keys are the English text.
 (function () {
   const ES = {
-    'Listen': 'Escuchar', 'Answer': 'Responder', 'Reset': 'Reiniciar', 'Vol': 'Vol', 'Rec WAV': 'Grabar WAV', 'Stop rec': 'Parar',
+    'Keep screen on': 'Pantalla siempre encendida', 'Answer': 'Responder', 'Reset': 'Reiniciar', 'Vol': 'Vol', 'Rec WAV': 'Grabar WAV', 'Stop rec': 'Parar',
     'Help': 'Ayuda', 'Hide panel': 'Ocultar panel', 'Show panel': 'Mostrar panel',
     'bar': 'compás', 'bars/min': 'compases/min', 'hits': 'golpes', 'HIT': 'GOLPE', 'PHRASE': 'FRASE', 'HUTSUNE': 'HUTSUNE',
     'Machine': 'Máquina', 'following': 'sigue', 'keeping the base': 'mantiene la base', 'proposing': 'propone',
@@ -62,7 +62,7 @@
     'Score exported': 'Partitura exportada', 'End: two rests in a row': 'Fin: dos silencios seguidos',
   };
   const EU = {
-    'Listen': 'Entzun', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
+    'Keep screen on': 'Pantaila beti piztuta', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
     'Help': 'Laguntza', 'Hide panel': 'Ezkutatu panela', 'Show panel': 'Erakutsi panela',
     'bar': 'buelta', 'bars/min': 'buelta/min', 'hits': 'kolpe', 'HIT': 'KOLPEA', 'PHRASE': 'ESALDIA', 'HUTSUNE': 'HUTSUNEA',
     'Machine': 'Makina', 'following': 'jarraitzen', 'keeping the base': 'oinarriari eusten', 'proposing': 'proposatzen',

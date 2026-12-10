@@ -43,6 +43,17 @@ const { simulate, evs, median } = require('./sim.js');
 }
 
 // ---------------------------------------------------------------- simulations
+{ // phone: loud jittery echo whose ring re-triggers the detector (D45)
+  const { log } = simulate({ seconds: 150, seed: 5, player: { bpm: 70 }, phone: true });
+  const ends = evs(log, 'phraseEnd'), truthN = log.human.filter(h => h.n > 0).length;
+  let same = 0, matched = 0;
+  for (const e of ends) {
+    const h = log.human.find(x => x.detStart !== null && Math.abs(x.detStart - e.t) < 0.03);
+    if (h) { matched++; if (h.n === e.n) same++; }
+  }
+  check('phone echo: no phrases made of the machine sound', Math.abs(ends.length - truthN) <= 5, ends.length + ' detected / ' + truthN + ' played');
+  check('phone echo: number of hits right', same >= matched * 0.93 && matched >= truthN * 0.93, same + ' / ' + matched);
+}
 { // steady player, machine hears itself, latency guess 30 ms wrong
   const { log, eng, R } = simulate({ seconds: 150, seed: 2, player: { bpm: 70 }, rtGuess: 0.135 + 0.03, inLat: 0.05, outLat: 0.085 });
   const ends = evs(log, 'phraseEnd'), truthN = log.human.filter(h => h.n > 0).length;
