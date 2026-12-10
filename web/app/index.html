@@ -195,7 +195,8 @@ input[type=range]{accent-color:var(--dark)}
       <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
         <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
     </div>
-    <div class="card"><h3 data-t="VIRTUAL PLAYER"></h3>
+    <div class="card" id="vpCard" hidden><h3 data-t="VIRTUAL PLAYER"></h3>
+      <p class="muted" style="margin:0 0 6px;font-size:12px" data-t="vp-intro"></p>
       <div class="row"><button class="btn small dark" id="bVP" data-t="Play"></button></div>
       <div class="sl"><label data-t="Tempo"></label><input type="range" id="vBpm" min="40" max="140" step="1" value="70"><output id="oBpm"></output></div>
       <div class="row"><label data-t="Style"></label><select id="vStyle"><option value="steady" data-t="steady (2 hits)"></option><option value="varied" data-t="varied"></option><option value="wild" data-t="improviser"></option><optgroup data-tl="rhythms of the videos" label="rhythms of the videos"><option value="txakun">txakun</option><option value="hutsune">hutsune</option><option value="ttan">ttan</option><option value="tukutun">tukutun</option><option value="takataka">takataka</option><option value="lauko">lauko</option></optgroup></select></div>
