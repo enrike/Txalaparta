@@ -2,12 +2,11 @@
 // Txalaparta — UI translations (English, Spanish, Basque). Keys are the English text.
 (function () {
   const ES = {
-    'Keep screen on': 'Pantalla siempre encendida', 'Answer': 'Responder', 'Reset': 'Reiniciar', 'Vol': 'Vol', 'Rec WAV': 'Grabar WAV', 'Stop rec': 'Parar',
+    'Screen on': 'Pantalla encendida', 'Keep the screen on while the app is in front': 'Mantener la pantalla encendida mientras la app está delante', 'Answer': 'Responder', 'Reset': 'Reiniciar', 'Vol': 'Vol', 'Rec WAV': 'Grabar WAV', 'Stop rec': 'Parar',
     'Help': 'Ayuda', 'Hide panel': 'Ocultar panel', 'Show panel': 'Mostrar panel',
     'bar': 'compás', 'bars/min': 'compases/min', 'hits': 'golpes', 'HIT': 'GOLPE', 'PHRASE': 'FRASE', 'HUTSUNE': 'HUTSUNE',
     'Machine': 'Máquina', 'following': 'sigue', 'keeping the base': 'mantiene la base', 'proposing': 'propone',
     'imitating': 'imita', 'memory': 'memoria', 'waiting for the tempo…': 'esperando al tempo…', 'not answering': 'no responde',
-    'listening off': 'sin escuchar',
     'figure': 'figura', 'speed up': 'acelerar', 'louder': 'más fuerte', 'softer': 'más suave',
     'accepted': 'aceptada', 'rejected': 'rechazada',
     'ANSWER': 'RESPUESTA', 'Mode': 'Modo', 'Intention': 'Intención', 'Imitation': 'Imitación',
@@ -17,7 +16,6 @@
     'phrases learnt': 'frases aprendidas',
     'INPUT': 'ENTRADA', 'Source': 'Fuente', 'Microphone': 'Micrófono', 'Virtual player': 'Intérprete virtual',
     'Threshold': 'Umbral', 'Min. level': 'Nivel mínimo', 'Round trip': 'Ida y vuelta', 'Measure latency': 'Medir latencia',
-    'Ignore own sound': 'Ignorar su propio sonido', 'Auto latency': 'Latencia automática',
     'VIRTUAL PLAYER': 'INTÉRPRETE VIRTUAL', 'Play': 'Tocar', 'Stop': 'Parar', 'Tempo': 'Tempo', 'Style': 'Estilo',
     'steady (2 hits)': 'estable (2 golpes)', 'varied': 'variado', 'improviser': 'improvisa', 'rhythms of the videos': 'ritmos de los vídeos', 'Follows the machine': 'Sigue a la máquina',
     'Direct (no speaker)': 'Directo (sin altavoz)',
@@ -40,7 +38,7 @@
     'Use these sounds': 'Usar estos sonidos', 'Download (.zip)': 'Descargar (.zip)', 'Close': 'Cerrar', 'my txalaparta': 'mi txalaparta',
     'Start audio first': 'Primero activa el audio', 'Record at least two planks first': 'Primero graba al menos dos tablas',
     'Record at least one plank first': 'Primero graba al menos una tabla', 'Only %n hits: record this plank again': 'Solo %n golpes: graba otra vez esta tabla',
-    'calib-intro': 'Para cada tabla: pulsa Grabar y golpéala unas 8–12 veces, de muy suave a muy fuerte, dejando que cada golpe suene hasta apagarse. Golpea donde sueles tocar. Se para sola a los 12 golpes. En silencio, sin que suene nada más. Con esos golpes la máquina tocará con tu txalaparta y reconocerá qué tabla tocas.',
+    'calib-intro': 'Por tabla: pulsa Grabar y golpea 8–12 veces, de suave a fuerte, dejando sonar cada golpe. Golpea donde tocas. Para sola a los 12. Sin otros ruidos. La máquina tocará con tus sonidos y sabrá qué tabla tocas.',
     'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://', 'late': 'tarde', 'Audio': 'Audio',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
@@ -62,12 +60,12 @@
     'Score exported': 'Partitura exportada', 'End: two rests in a row': 'Fin: dos silencios seguidos',
   };
   const EU = {
-    'Keep screen on': 'Pantaila beti piztuta', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
+    'Screen on': 'Pantaila piztuta', 'Keep the screen on while the app is in front': 'Pantaila piztuta mantendu aplikazioa aurrean dagoen bitartean', 'Answer': 'Erantzun', 'Reset': 'Berrabiarazi', 'Vol': 'Bol', 'Rec WAV': 'Grabatu WAV', 'Stop rec': 'Gelditu',
     'Help': 'Laguntza', 'Hide panel': 'Ezkutatu panela', 'Show panel': 'Erakutsi panela',
     'bar': 'buelta', 'bars/min': 'buelta/min', 'hits': 'kolpe', 'HIT': 'KOLPEA', 'PHRASE': 'ESALDIA', 'HUTSUNE': 'HUTSUNEA',
     'Machine': 'Makina', 'following': 'jarraitzen', 'keeping the base': 'oinarriari eusten', 'proposing': 'proposatzen',
     'imitating': 'imitatzen', 'memory': 'memoria', 'waiting for the tempo…': 'tempoaren zain…', 'not answering': 'ez du erantzuten',
-    'listening off': 'entzun gabe', 'late': 'berandu',
+    'late': 'berandu',
     'figure': 'figura', 'speed up': 'azkartu', 'louder': 'gogorrago', 'softer': 'leunago',
     'accepted': 'onartua', 'rejected': 'baztertua',
     'ANSWER': 'ERANTZUNA', 'Mode': 'Modua', 'Intention': 'Asmoa', 'Imitation': 'Imitazioa',
@@ -77,7 +75,6 @@
     'phrases learnt': 'esaldi ikasita',
     'INPUT': 'SARRERA', 'Source': 'Iturria', 'Microphone': 'Mikrofonoa', 'Virtual player': 'Txalapartari birtuala',
     'Threshold': 'Atalasea', 'Min. level': 'Gutxieneko maila', 'Round trip': 'Joan-etorria', 'Measure latency': 'Neurtu latentzia',
-    'Ignore own sound': 'Ez entzun soinu propioa', 'Auto latency': 'Latentzia automatikoa',
     'VIRTUAL PLAYER': 'TXALAPARTARI BIRTUALA', 'Play': 'Jo', 'Stop': 'Gelditu', 'Tempo': 'Tempoa', 'Style': 'Estiloa',
     'steady (2 hits)': 'egonkorra (2 kolpe)', 'varied': 'aldakorra', 'improviser': 'inprobisatzailea', 'rhythms of the videos': 'bideoetako erritmoak', 'Follows the machine': 'Makinari jarraitzen dio',
     'Direct (no speaker)': 'Zuzenean (bozgorailurik gabe)',
@@ -100,7 +97,7 @@
     'Use these sounds': 'Erabili soinu hauek', 'Download (.zip)': 'Deskargatu (.zip)', 'Close': 'Itxi', 'my txalaparta': 'nire txalaparta',
     'Start audio first': 'Lehenik, aktibatu audioa', 'Record at least two planks first': 'Lehenik, grabatu gutxienez bi ohol',
     'Record at least one plank first': 'Lehenik, grabatu gutxienez ohol bat', 'Only %n hits: record this plank again': '%n kolpe besterik ez: grabatu berriro ohol hau',
-    'calib-intro': 'Ohol bakoitzerako: sakatu Grabatu eta jo 8–12 aldiz, oso leun hasi eta oso gogor bukatu, kolpe bakoitza guztiz itzaltzen utzita. Jo ohi duzun lekuan. 12 kolperen ondoren berez gelditzen da. Isiltasunean, beste ezer entzun gabe. Kolpe horiekin makinak zure txalapartarekin joko du eta zein ohol jotzen duzun ezagutuko du.',
+    'calib-intro': 'Ohol bakoitzean: sakatu Grabatu eta jo 8–12 aldiz, leun hasi eta gogor bukatu, kolpe bakoitza itzaltzen utzita. Jo ohi duzun lekuan. 12 kolperekin gelditzen da. Beste soinurik gabe. Makinak zure soinuekin joko du eta zein ohol jotzen duzun jakingo du.',
     'Proposal': 'Proposamena', 'Loading sounds': 'Soinuak kargatzen', 'Starting…': 'Abiarazten…', 'Could not load the sounds': 'Ezin izan dira soinuak kargatu',
     'open the app from an https:// address': 'ireki aplikazioa https:// helbide batetik',
     'virtual player direct: microphone off': 'txalapartari birtuala zuzenean: mikrofonoa itzalita',
@@ -127,7 +124,7 @@
   if (!tables[lang]) lang = 'en';
   const EN = {
     'midi-info': 'In: pads, note 36 = plank 1 and upwards (instead of the microphone). Out: the hits as notes, human on channel 1 and machine on channel 2.',
-    'calib-intro': 'For each plank: press Record and hit it about 8–12 times, from very soft to very loud, letting each hit ring out. Hit where you usually play. It stops by itself after 12 hits. Keep everything else quiet. With these hits the machine will play with your txalaparta and recognise which plank you hit.' };
+    'calib-intro': 'Per plank: press Record and hit it 8–12 times, soft to loud, letting each hit ring. Hit where you play. It stops after 12. No other sounds. The machine will play with your sounds and know which plank you hit.' };
   tables.en = EN;
   const t = (s) => (tables[lang] && tables[lang][s]) || s;
   function apply (root = document) {

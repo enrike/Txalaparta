@@ -7,7 +7,7 @@
 
 const SESSION_DEFAULTS = {
   mode: 'intent', initiative: 0.5, timing: 0.5, hutsune: true, learning: true,   // ANSWER, MEMORY
-  delta: 0.03, floorDb: -50, selfFilter: true, autoLatency: true,               // INPUT
+  delta: 0.03, floorDb: -50,                                                    // INPUT
   vBpm: 70, vStyle: 'varied', vFollow: 0.6,                                       // VIRTUAL PLAYER
   scGroups: true, scAudio: true, scZoom: 6,                                       // score
 };
