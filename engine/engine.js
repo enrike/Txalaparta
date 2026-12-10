@@ -69,6 +69,7 @@ class Engine {
     this.mPending = null;                  // answer decided before its human phrase closed: {bar, n}
     this.machine = { base: 2, lastByN: {}, recent: [] };
     this.intent = { mode: 'follow', proposal: null, cooldown: 4, barsSince: 0 };
+    this.tErrs = [];                       // recent timing errors of the human's phrase starts (s)
     this.tdOffset = 0;                     // timing shift used by tempo proposals
     this.velScale = 1;                     // intensity shift used by intensity proposals
   }
@@ -261,9 +262,12 @@ class Engine {
 
   // ---------------------------------------------------------------- phrases
   startPhrase (h) {
+    const after = this.lastHuman && this.lastHuman.lead > 0;   // a second empty start is not looked for
     const lead = this.leadOf(h.t), start = h.t - lead;
     this.cur = { start, lead, hits: [h] };
     const err = this.tempo.onStart(start, h.t);
+    // how far off the human's phrase starts usually are (phrases with no empty first places)
+    if (err !== null && !lead && !after) { this.tErrs.push(Math.abs(err)); if (this.tErrs.length > 9) this.tErrs.shift(); }
     if (this.pend) this.fire();   // the previous bar's answer is still waiting: decide it now
     this.bar++;
     this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err, lead });
@@ -282,7 +286,16 @@ class Engine {
     const last = this.lastHuman ? this.lastHuman.lead || 0 : 0;
     if (exp === null || this.pairGap === null || this.bar < 6 || last > 0) return 0;
     const off = t - exp;
-    return off > 0.38 * this.pairGap && off < 0.3 * this.P ? off : 0;
+    // and clearly later than the human's usual timing error: at slow tempos a phrase that is
+    // only late would otherwise move the answer earlier (D52)
+    const min = Math.max(0.38 * this.pairGap, 2.5 * this.usualErr());
+    return off > min && off < 0.3 * this.P ? off : 0;
+  }
+
+  usualErr () {   // median of the recent timing errors (s)
+    if (this.tErrs.length < 5) return 0;
+    const s = this.tErrs.slice().sort((a, b) => a - b);
+    return s[s.length >> 1];
   }
 
   closePhrase () {
@@ -556,14 +569,7 @@ class Engine {
   realise (d) {
     const n = d.n;
     let src = d.copy && d.copy.n === n ? d.copy : null;
-    if (!src) {
-      const b = this.bank[n];
-      if (b.length) {   // recent phrases are more likely
-        let r = this.rng() * b.length * (b.length + 1) / 2, i = 0;
-        for (; i < b.length - 1; i++) { r -= i + 1; if (r < 0) break; }
-        src = b[i];
-      }
-    }
+    if (!src) src = this.pickRecent(this.bank[n]);
     // triples and quadruples are denser than pairs: the human's own gap for this number of
     // hits, or the pair gap scaled as players do (GAP_RATIO)
     const gap = this.gapByN[n] ?? (this.pairGap ?? Math.min(0.13, (this.P || 1) * 0.12)) * GAP_RATIO[n];
@@ -574,6 +580,13 @@ class Engine {
       const k = d.copy ? 1 : (own > 0.005 ? gap / own : 1);
       const lead = (src.lead || 0) * (n > 1 ? k : 1);
       hits = src.hits.map(h => ({ dt: lead + h.dt * k, vel: h.lvl, plank: h.plank }));
+    } else if (n >= 3 && this.bank[2].length) {
+      // a figure the human has not played yet: built from the human's pairs (a quadruple is two
+      // pairs, a triple a pair and one more hit), so it keeps their dynamics and planks and does
+      // not sound like even, flat hits (D52)
+      const a = this.pickRecent(this.bank[2]), b = this.pickRecent(this.bank[2]);
+      const parts = n === 4 ? [...a.hits, ...b.hits] : [...a.hits, b.hits[0]];
+      hits = parts.map((h, i) => ({ dt: i * gap, vel: h.lvl, plank: h.plank }));
     } else {
       hits = Array.from({ length: n }, (_, i) => ({ dt: i * gap, vel: i === 0 ? 0.75 : 0.6, plank: undefined }));
     }
@@ -596,6 +609,13 @@ class Engine {
       vel: Math.max(0.05, Math.min(1, h.vel * this.velScale)),
       plank: h.plank === undefined || h.plank === null ? (i % 2 === 0 ? 0 : Math.min(1, np - 1)) : Math.min(h.plank, np - 1),
     }));
+  }
+
+  pickRecent (b) {   // a phrase of a bank, recent ones more likely
+    if (!b.length) return null;
+    let r = this.rng() * b.length * (b.length + 1) / 2, i = 0;
+    for (; i < b.length - 1; i++) { r -= i + 1; if (r < 0) break; }
+    return b[i];
   }
 
   // ---------------------------------------------------------------- memory files
