@@ -65,6 +65,18 @@ const { simulate, evs, median } = require('./sim.js');
   const off = rs.filter(r => Math.abs(r - 0.5) > 0.08).length;
   check('tempo: after a sudden slow-down the answers are at half the bar', rs.length > 30 && off <= rs.length * 0.1, off + ' of ' + rs.length + ' off');
 }
+{ // latency estimate far off (laptop: 100 ms too long, 80 ms too short): the machine finds its own sound (D50)
+  for (const d of [0.1, -0.08]) {
+    const { log, eng, R } = simulate({ seconds: 120, seed: 4, player: { bpm: 70 }, rtGuess: 0.135 + d, phone: true });
+    const ends = evs(log, 'phraseEnd').length, truthN = log.human.filter(h => h.n > 0).length;
+    check('latency ' + (d > 0 ? 'too long' : 'too short') + ' by ' + Math.abs(d * 1000) + ' ms: found, no phrases of its own sound',
+      Math.abs(eng.params.roundTrip - R) < 0.012 && ends <= truthN * 1.08, (eng.params.roundTrip * 1000).toFixed(0) + ' ms (true ' + (R * 1000).toFixed(0) + '), ' + ends + ' phrases / ' + truthN);
+  }
+}
+{ // fast phrases of four hits: not joined in twos before the tempo is known (D51)
+  const { log, eng } = simulate({ seconds: 60, seed: 2, player: { bpm: 110, pattern: [4, 3, 4, 4] }, feedback: false, rtGuess: 0.1 });
+  check('fast quadruples: the tempo is the bar, not two', eng.P && Math.abs(eng.P - 60 / 110) < 0.02, eng.P && eng.P.toFixed(3) + ' s (true ' + (60 / 110).toFixed(3) + ')');
+}
 { // steady player, machine hears itself, latency guess 30 ms wrong
   const { log, eng, R } = simulate({ seconds: 150, seed: 2, player: { bpm: 70 }, rtGuess: 0.135 + 0.03, inLat: 0.05, outLat: 0.085 });
   const ends = evs(log, 'phraseEnd'), truthN = log.human.filter(h => h.n > 0).length;
