@@ -38,7 +38,7 @@
     'Use these sounds': 'Usar estos sonidos', 'Download (.zip)': 'Descargar (.zip)', 'Close': 'Cerrar', 'my txalaparta': 'mi txalaparta',
     'Start audio first': 'Primero activa el audio', 'Record at least two planks first': 'Primero graba al menos dos tablas',
     'Record at least one plank first': 'Primero graba al menos una tabla', 'Only %n hits: record this plank again': 'Solo %n golpes: graba otra vez esta tabla',
-    'calib-intro': 'Por tabla: pulsa Grabar y golpea 8–12 veces, de suave a fuerte, dejando sonar cada golpe. Golpea donde tocas. Para sola a los 12. Sin otros ruidos. La máquina tocará con tus sonidos y sabrá qué tabla tocas.',
+    'calib-intro': 'Por tabla: pulsa Grabar y golpea 8–12 veces, de suave a fuerte, dejando acabar la cola de cada golpe. Golpea donde tocas. Para sola a los 12. Sin otros ruidos. La máquina tocará con tus sonidos y sabrá qué tabla tocas.',
     'Proposal': 'Propuesta', 'Loading sounds': 'Cargando sonidos', 'Starting…': 'Arrancando…', 'Could not load the sounds': 'No se han podido cargar los sonidos',
     'open the app from an https:// address': 'abre la app desde una dirección https://', 'late': 'tarde', 'Audio': 'Audio',
     'virtual player direct: microphone off': 'intérprete virtual directo: micrófono apagado',
