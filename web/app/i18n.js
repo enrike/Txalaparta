@@ -93,7 +93,7 @@
     'Silence: tempo reset': 'Isilunea: tempoa berrabiarazita',
     'Record my txalaparta…': 'Grabatu nire txalaparta…', 'Record my txalaparta': 'Grabatu nire txalaparta', 'Default sounds': 'Lehenetsitako soinuak',
     'Plank recognition': 'Oholen ezagutza', 'off': 'itzalita', 'Plank': 'Ohola', 'Record': 'Grabatu', 'Again': 'Errepikatu',
-    'not recorded': 'grabatu gabe', 'Test recognition': 'Probatu ezagutza', 'Hit any plank': 'Jo edozein ohol',
+    'not recorded': 'grabatu gabe', 'Test recognition': 'Probatu detekzioa', 'Hit any plank': 'Jo edozein ohol',
     'Use these sounds': 'Erabili soinu hauek', 'Download (.zip)': 'Deskargatu (.zip)', 'Close': 'Itxi', 'my txalaparta': 'nire txalaparta',
     'Start audio first': 'Lehenik, aktibatu audioa', 'Record at least two planks first': 'Lehenik, grabatu gutxienez bi ohol',
     'Record at least one plank first': 'Lehenik, grabatu gutxienez ohol bat', 'Only %n hits: record this plank again': '%n kolpe besterik ez: grabatu berriro ohol hau',
