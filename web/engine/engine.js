@@ -202,7 +202,7 @@ class Engine {
   startPhrase (h) {
     const lead = this.leadOf(h.t), start = h.t - lead;
     this.cur = { start, lead, hits: [h] };
-    const err = this.tempo.onStart(start);
+    const err = this.tempo.onStart(start, h.t);
     if (this.pend) this.fire();   // the previous bar's answer is still waiting: decide it now
     this.bar++;
     this.emit('phraseStart', { t: h.t, bar: this.bar, P: this.P, error: err, lead });

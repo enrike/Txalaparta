@@ -54,6 +54,17 @@ const { simulate, evs, median } = require('./sim.js');
   check('phone echo: no phrases made of the machine sound', Math.abs(ends.length - truthN) <= 5, ends.length + ' detected / ' + truthN + ' played');
   check('phone echo: number of hits right', same >= matched * 0.93 && matched >= truthN * 0.93, same + ' / ' + matched);
 }
+{ // sudden slow-down, 100 → 80 bars/min: the answers are back at half the bar within a few bars (D47)
+  const bpm = (t) => t < 30 ? 70 + 30 * t / 30 : t < 70 ? 80 : 100;
+  const { log } = simulate({ seconds: 70, seed: 3, player: { bpm: 70 }, tempoAt: bpm });
+  const H = evs(log, 'phraseStart').map(e => e.t), rs = [];
+  for (const a of evs(log, 'answer')) {
+    const i = H.findIndex((t, k) => k + 1 < H.length && t <= a.t && H[k + 1] > a.t);
+    if (i >= 0 && H[i] > 40 && H[i + 1] - H[i] < 1) rs.push((a.t - H[i]) / (H[i + 1] - H[i]));   // not across hutsunes
+  }
+  const off = rs.filter(r => Math.abs(r - 0.5) > 0.08).length;
+  check('tempo: after a sudden slow-down the answers are at half the bar', rs.length > 30 && off <= rs.length * 0.1, off + ' of ' + rs.length + ' off');
+}
 { // steady player, machine hears itself, latency guess 30 ms wrong
   const { log, eng, R } = simulate({ seconds: 150, seed: 2, player: { bpm: 70 }, rtGuess: 0.135 + 0.03, inLat: 0.05, outLat: 0.085 });
   const ends = evs(log, 'phraseEnd'), truthN = log.human.filter(h => h.n > 0).length;

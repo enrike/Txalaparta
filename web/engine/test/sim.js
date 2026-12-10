@@ -5,7 +5,7 @@ const { VirtualPlayer, seeded } = require('../virtual-player.js');
 
 // ---------------------------------------------------------------- simulation
 function simulate ({ seconds = 120, seed: seed0 = 1, player = {}, params = {}, inLat = 0.05, outLat = 0.085,
-  rtGuess = null, feedback = true, miss = 0, phone = false }) {
+  rtGuess = null, feedback = true, miss = 0, phone = false, tempoAt = null }) {
   const seed = seed0 + 1000 * (+process.env.SEED_OFFSET || 0);
   const rng = seeded(seed), prng = seeded(seed * 7 + 3), erng = seeded(seed * 13 + 5);
   const R = inLat + outLat;
@@ -37,6 +37,7 @@ function simulate ({ seconds = 120, seed: seed0 = 1, player = {}, params = {}, i
     while (phrase.start - 0.3 < c) {
       log.human.push({ start: phrase.start, n: phrase.n, detStart: phrase.n ? phrase.hits[0].t + inLat : null, P: vp.P });
       for (const h of phrase.hits) if (rng() >= miss) queue.push({ d: h.t + inLat + (rng() - 0.5) * 0.004, hit: { amp: h.amp, plank: h.plank } });
+      if (tempoAt) vp.P = 60 / tempoAt(phrase.start);   // tempo changes chosen by the test
       phrase = vp.plan();
     }
     for (let i = heard.length - 1; i >= 0; i--) {

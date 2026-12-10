@@ -28,8 +28,9 @@ class TempoFollower {
   // predicted start of the next phrase (null until the tempo is known)
   expected () { return this.ready ? this.ref + this.P : null; }
 
-  // a phrase started at t; returns the timing error (s) against the prediction, or null
-  onStart (t) {
+  // a phrase started at t; returns the timing error (s) against the prediction, or null.
+  // real: time of its first hit when t was moved back for empty first places (D42)
+  onStart (t, real = t) {
     if (this.ref === null) { this.ref = t; this.last = t; return null; }
     if (this.P === null) {
       this.last = t;
@@ -47,17 +48,19 @@ class TempoFollower {
       return null;
     }
     const pred = this.ref + this.P, e = t - pred;
-    const raw = this.last !== null ? t - this.last : null;
-    this.last = t;
+    // real intervals between phrases, with neither empty first places nor hutsunes taken into
+    // account: a slower tempo can look like either of them, and then the error is hidden (D47)
+    const raw = this.last !== null ? real - this.last : null;
+    this.last = real;
     if (raw !== null) { this.raws.push(raw); if (this.raws.length > 3) this.raws.shift(); }
-    // three real intervals in a row that agree but not with P: the tempo is wrong and false
-    // hutsunes may be keeping it wrong (each one moves the prediction a whole bar), so take
-    // those intervals. 2P is a hutsune every other bar: believable at slow tempos, but above
+    // three real intervals in a row that agree but not with P (by more than 10 %): the tempo is
+    // wrong and false hutsunes or empty first places may be keeping it wrong, so take those
+    // intervals (D47). 2P is a hutsune every other bar: believable at slow tempos, but above
     // 100 bars/min it is much more likely that P is half the real period.
     if (this.raws.length === 3) {
       const m = (this.raws[0] + this.raws[1] + this.raws[2]) / 3, r = m / this.P;
       if (Math.max(...this.raws) - Math.min(...this.raws) < 0.15 * m && m >= this.minP && m <= this.maxP &&
-          (r < 0.8 || r > 1.25) && !(r > 1.75 && r < 2.3 && this.P >= 0.6)) {
+          (r < 0.9 || r > 1.11) && !(r > 1.75 && r < 2.3 && this.P >= 0.6)) {
         this.P = m; this.ref = t; this.miss = null; this.raws = [];
         return e;
       }

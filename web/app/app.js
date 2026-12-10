@@ -637,8 +637,8 @@
     const b = $(id), show = () => b.classList.toggle('on', S[key]);
     b.onclick = () => { S[key] = !S[key]; show(); save(); after && after(); }; show();
   };
-  bindCheck('pWake', 'wake', keepAwake); keepAwake();
   toggleBtn('bAnswer', 'answer', toEngine);
+  toggleBtn('bWake', 'wake', keepAwake); keepAwake();
   $('bReset').onclick = () => {
     if (!eng) return;
     eng.reset(); machineBars.clear(); midiQ.length = 0;

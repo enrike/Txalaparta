@@ -151,7 +151,7 @@ alternation of phrases.
 
 ### 3.4 App structure (one window instead of many)
 
-- Top bar: Txalaparta + version, Answer, Reset, input/output meters, Vol, Rec WAV, language, Help.
+- Top bar: Txalaparta + version, Answer, Reset, Screen on, input/output meters, Vol, Rec WAV, language, Help.
 - Main area: status (bars, tempo, hits, HIT / PHRASE / HUTSUNE lights, what the machine is
   doing) with a small circle, and the score, which takes most of the space, also on phones
   (hit height = level, input audio behind; zoom, groups and audio on/off, MIDI export).

@@ -112,6 +112,7 @@ input[type=range]{accent-color:var(--dark)}
   <span class="sp"></span>
   <button class="btn" id="bAnswer" data-t="Answer"></button>
   <button class="btn" id="bReset" data-t="Reset"></button>
+  <button class="btn" id="bWake" data-t="Screen on" data-tt="Keep the screen on while the app is in front"></button>
   <div class="master">
     <span class="mlab">IN</span><div class="meter"><i id="mIn"></i></div>
     <span class="mlab">OUT</span><div class="meter"><i id="mOut"></i></div>
@@ -190,7 +191,6 @@ input[type=range]{accent-color:var(--dark)}
         <button class="btn small dark" id="bSessSave" data-t="Save" data-tt="Save the session (settings, memory and sound set) to a JSON file"></button>
         <button class="btn small" id="bSessImp" data-t="Import" data-tt="Import Txalaparta JSON session(s): select one or several files"></button>
         <input type="file" id="fSess" accept=".json,application/json" multiple hidden></div>
-      <div class="row togs" style="margin:0"><label class="tog"><input type="checkbox" id="pWake"><span data-t="Keep screen on"></span></label></div>
       <div class="row"><button class="btn small" id="bSessNew" data-t="new session" data-tt="Start from scratch: default settings and an empty memory (keeps the sounds)"></button><span style="flex:1"></span>
         <button class="btn small danger" id="bSessReset" data-t="reset to default" data-tt="Back to the default settings (keeps the memory, the sounds and the session list)"></button></div>
     </div>
