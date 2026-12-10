@@ -55,6 +55,8 @@ class Engine {
     this.ownMatches = 0;
     this.latErr = [];
     this.latFixed = false;
+    this.nearErr = [];                     // last machine hits: offset of the first hit heard near each, or null (D50)
+    this.ownMissed = 0;                    // machine hits in a row that were not recognised
     this.gapByN = [null, null, null, null, null];   // human gap between hits, by number of hits
     this.pairGap = null;                   // the same, as the gap of a pair (all phrases)
     this.dbs = [];                         // recent human hit levels (dB)
@@ -93,13 +95,24 @@ class Engine {
     if (this.params.selfFilter && this.matchOwn(t, h.amp)) return;
     this.lastActivity = t;
     this.trackLevel(h.amp);
-    if (this.cur && t - this.cur.hits[this.cur.hits.length - 1].t <= this.phraseGap()) {
+    if (this.cur && t - this.cur.hits[this.cur.hits.length - 1].t <= this.phraseGap() && !this.gapSplits(t)) {
       this.cur.hits.push(h);
       this.emit('hit', { t, amp: h.amp, plank: h.plank, n: this.cur.hits.length, bar: this.bar });
       return;
     }
     if (this.cur) this.closePhrase();
     this.startPhrase(h);
+  }
+
+  // A gap much longer than the gaps already in the open phrase starts a new phrase, even under the
+  // phrase limit: before the tempo is known the limit is long (D38), and fast phrases of three or
+  // four hits were joined in twos, which locked the tempo at twice the bar (D51)
+  gapSplits (t) {
+    const hs = this.cur.hits;
+    if (hs.length < 2) return false;
+    let g = Infinity;
+    for (let i = 1; i < hs.length; i++) g = Math.min(g, hs[i].t - hs[i - 1].t);
+    return t - hs[hs.length - 1].t > Math.max(0.15, 3 * g);
   }
 
   tick (now) {
@@ -112,7 +125,14 @@ class Engine {
       this.reset();
       this.emit('reset', { reason: 'silence' });
     }
+    for (const o of this.own) {
+      if (o.done || o.X > now - this.nearWin() - 0.05) continue;
+      o.done = true;
+      if (!o.matched) this.ownMissed++;
+      this.nearErr.push(o.near === undefined ? null : { e: o.near, db: o.nearDb }); if (this.nearErr.length > 8) this.nearErr.shift();
+    }
     this.own = this.own.filter(o => o.X > now - ECHO_SPAN);
+    this.relocateLatency();
   }
 
   // Is this hit one of the machine's own, coming back through the microphone? (D45)
@@ -124,10 +144,20 @@ class Engine {
     const sure = this.latFixed;
     const lo = sure ? 0.03 : 0.07, hi = sure ? 0.07 : 0.12;
     const g = this.echoGain();
+    // the first hit heard near each machine hit, recognised or not: if the latency estimate is
+    // wrong, the machine's own sound arrives at a steady offset from where it is expected (D50)
+    for (const o of this.own) {
+      if (o.near !== undefined || Math.abs(t - o.X) > this.nearWin()) continue;
+      o.near = t - o.X;
+      o.nearDb = amp > 0 ? 20 * Math.log10(amp / this.echoRef(o, 0)) : null;
+      break;
+    }
     let best = null;
     for (const o of this.own) {
       if (o.matched) continue;
-      if (t >= o.X - lo && t <= o.X + hi && (!best || Math.abs(t - o.X) < Math.abs(t - best.X))) best = o;
+      // in playing order: with a latency estimate too short, the echo of the first hit of a pair
+      // arrives near the second one, and the nearest match would lock onto a wrong latency (D50)
+      if (t >= o.X - lo && t <= o.X + hi && (!best || o.X < best.X)) best = o;
     }
     if (best && g && amp > ECHO_LOUD * g * this.echoRef(best, t - best.X)) best = null;
     if (!best) {
@@ -143,6 +173,7 @@ class Engine {
     best.matched = true; best.at = t;
     const e = t - best.X;
     this.ownMatches++;
+    this.ownMissed = 0;
     if (amp > 0) {
       this.echoR.push(amp / this.echoRef(best, e));
       if (this.echoR.length > 9) this.echoR.shift();
@@ -162,6 +193,36 @@ class Engine {
     this.emit('own', { t });
     return true;
   }
+
+  // Machine hits go unrecognised, but a hit is heard at a steady offset from each of them: that is
+  // the machine's own sound with a wrong latency estimate (too far off for the matching window,
+  // so auto latency, which learns from recognised hits, could not correct it). Move the estimate
+  // there and start measuring afresh (D50).
+  relocateLatency () {
+    if (!this.params.autoLatency) return;
+    // nearly every machine hit has one (a human hit just before or after the machine's phrase
+    // is near one or two of them only)
+    const v = this.nearErr.filter(x => x !== null);
+    if (v.length < 6) return;
+    const iqr = (a) => { const q = a.slice().sort((x, y) => x - y); return { med: q[q.length >> 1], iqr: q[Math.floor(0.75 * q.length)] - q[Math.floor(0.25 * q.length)] }; };
+    const { med, iqr: spread } = iqr(v.map(x => x.e));
+    if (spread > 0.03 || Math.abs(med) < 0.02) return;
+    // and their level follows the level the machine played: an echo, not a human playing along
+    const dbs = v.map(x => x.db).filter(x => x !== null);
+    if (dbs.length >= 6 && iqr(dbs).iqr > 3) return;
+    // also when its hits are recognised, but only by their ringing tail: the machine has heard
+    // itself (so it is not a human playing just before it, as with headphones) and the steady
+    // offset is outside the matching window
+    const lo = this.latFixed ? 0.03 : 0.07;
+    if (this.ownMissed < 4 && !(this.echoGain() > 0 && (med < -lo || med > 0.07))) return;
+    this.params.roundTrip = Math.min(0.6, Math.max(0, this.params.roundTrip + med));
+    this.latFixed = false; this.latErr = []; this.nearErr = []; this.ownMissed = 0;
+    this.emit('latency', { t: this.now, roundTrip: this.params.roundTrip, error: med, relocated: true });
+  }
+
+  // where a heard hit may be the machine's own sound: at fast tempos the human's hits are close to
+  // the machine's anyway, so at most a quarter of the bar
+  nearWin () { return this.P ? Math.min(NEAR_WIN, 0.25 * this.P) : NEAR_WIN; }
 
   // microphone level per unit of output level (median of the last matched machine hits)
   echoGain () {
@@ -554,6 +615,7 @@ class Engine {
 // s before an answer is played (detected timeline, minus the round trip) when it is decided
 const DECIDE_MARGIN = 0.03;
 const ECHO_SPAN = 0.8;    // s a machine hit is followed after it should be heard
+const NEAR_WIN = 0.15;    // s around a machine hit where a heard hit may be its sound (D50)
 const ECHO_LOUD = 4;      // at the matching moment, louder than this times the echo: the human's
 
 // smallest gap between consecutive times

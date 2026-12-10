@@ -3,7 +3,7 @@
 // The page is fetched from the network first (to get updates) and from the cache when offline;
 // everything else comes from the cache and is refreshed in the background. publish.sh stamps
 // the version below, so every publication gets a new cache and the old one is removed.
-const V = 'd24b640';
+const V = '033a91a';
 const CACHE = 'txalaparta-' + V;
 
 self.addEventListener('install', (e) => {
