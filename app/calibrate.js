@@ -146,7 +146,8 @@
       const status = now ? `<b class="warn">● ${rec.onsets.length} ${t('hits')} · ${Math.max(0, Math.ceil(MAX_SECONDS - (performance.now() - rec.t0) / 1000))} s</b>`
         : h ? `<span class="ok">✓ ${h.length} ${t('hits')}</span> ${bars(h)}` : `<span class="muted">${t('not recorded')}</span>`;
       const btn = now ? `<button class="btn small rec on" data-stop="1">${t('Stop')}</button>`
-        : `<button class="btn small" data-rec="${p}" ${rec ? 'disabled' : ''}>${h ? t('Again') : t('Record')}</button>`;
+        : `<button class="btn small" data-rec="${p}" ${rec ? 'disabled' : ''}>${h ? t('Again') : t('Record')}</button>`
+          + (h ? ` <button class="btn small" data-clr="${p}" ${rec ? 'disabled' : ''}>${t('Clear')}</button>` : '');
       rows.push(`<div class="calrow" data-p="${p}"><b>${t('Plank')} ${p + 1}</b>${btn}<span class="calst">${status}</span></div>`);
     }
     const ready = takes.slice(0, n).filter(Boolean).length;
@@ -158,6 +159,7 @@ ${rows.join('')}
 <div class="row" style="margin-top:12px;gap:8px"><button class="btn dark" id="calUse" ${rec || !ready ? 'disabled' : ''}>${t('Use these sounds')}</button>
 <button class="btn" id="calZip" ${rec || !ready ? 'disabled' : ''}>${t('Download (.zip)')}</button><span style="flex:1"></span><button class="btn" id="calClose">${t('Close')}</button></div>`;
     box.querySelectorAll('[data-rec]').forEach(b => { b.onclick = () => record(+b.dataset.rec); });
+    box.querySelectorAll('[data-clr]').forEach(b => { b.onclick = () => { takes[+b.dataset.clr] = null; stopTest(); render(); }; });
     box.querySelectorAll('[data-stop]').forEach(b => { b.onclick = () => stop(); });
     box.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { n = Math.max(2, Math.min(6, n + +b.dataset.n)); stopTest(); render(); }; });
     $('calTestB').onclick = () => { testing ? stopTest() : startTest(); render(); };

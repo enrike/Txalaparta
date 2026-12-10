@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Txalaparta — sessions (ixi guide §5): the whole state of the app in one JSON file.
 // A session holds the settings below, the memory and the name of the sound set. Settings of
-// this computer (microphone, round trip, volume, MIDI ports) and the Listen/Answer switches
+// this computer (microphone, round trip, volume, MIDI ports, screen on) and the Answer switch
 // are not part of it: switching sessions never starts or stops anything.
 { // block scope: in the browser these files share one global scope
 
