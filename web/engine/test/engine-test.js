@@ -65,6 +65,21 @@ const { simulate, evs, median } = require('./sim.js');
   const off = rs.filter(r => Math.abs(r - 0.5) > 0.08).length;
   check('tempo: after a sudden slow-down the answers are at half the bar', rs.length > 30 && off <= rs.length * 0.1, off + ' of ' + rs.length + ' off');
 }
+{ // slow tempo with a loose human: late phrases are not taken for empty first places (D52)
+  let leads = 0, n = 0;
+  for (const seed of [7, 8, 9]) {
+    const { log } = simulate({ seconds: 240, seed, player: { bpm: 40, pattern: [4], jitter: 0.06 }, feedback: false });
+    const ps = evs(log, 'phraseStart'); n += ps.length; leads += ps.filter(e => e.lead > 0).length;
+  }
+  check('slow and loose: late phrases are not empty first places', leads <= n * 0.12, leads + ' of ' + n);
+}
+{ // a figure the human has not played: built from the human's pairs (D52)
+  const e = new Engine({ rng: seeded(1) });
+  e.bank[2] = [{ n: 2, lead: 0, hits: [{ dt: 0, lvl: 0.9, plank: 2 }, { dt: 0.1, lvl: 0.4, plank: 0 }] }];
+  const h = e.realise({ n: 4 });
+  check('quadruple from the human\'s pairs: its planks and dynamics',
+    h.map(x => x.plank).join('') === '2020' && h[0].vel > h[1].vel + 0.3 && h[2].vel > h[3].vel + 0.3, JSON.stringify(h.map(x => [x.plank, +x.vel.toFixed(2)])));
+}
 { // latency estimate far off (laptop: 100 ms too long, 80 ms too short): the machine finds its own sound (D50)
   for (const d of [0.1, -0.08]) {
     const { log, eng, R } = simulate({ seconds: 120, seed: 4, player: { bpm: 70 }, rtGuess: 0.135 + d, phone: true });
