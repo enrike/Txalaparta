@@ -21,6 +21,9 @@ class TempoFollower {
     this.last = null;     // time of the last real phrase start
     this.miss = null;     // real interval of the last phrase that missed the prediction
     this.raws = [];       // last real intervals between phrase starts
+    this.aLast = null;    // last phrase start for the answer's period (moved a bar on by hutsunes)
+    this.aInts = [];      // last two intervals for the answer's period
+    this.aOut = null;     // last interval left out of them
   }
 
   get ready () { return this.P !== null; }
@@ -31,6 +34,7 @@ class TempoFollower {
   // a phrase started at t; returns the timing error (s) against the prediction, or null.
   // real: time of its first hit when t was moved back for empty first places (D42)
   onStart (t, real = t) {
+    this.answerInterval(t);
     if (this.ref === null) { this.ref = t; this.last = t; return null; }
     if (this.P === null) {
       this.last = t;
@@ -80,19 +84,38 @@ class TempoFollower {
     return e;
   }
 
-  // The period the answer is placed with (D55): the mean of the last two real intervals between
-  // phrase starts, as the original Txalaparta did, so the answer follows a player who slows down
-  // or speeds up from the next bar. P (the predictor) corrects only part of each error and lagged
-  // behind: when the player slowed down the answers came early and seemed to push the tempo.
-  // Intervals across a hutsune (about 2P) or far off are left out.
+  // The period the answer is placed with (D55, D56): as in the original Txalaparta
+  // (TempoCalculator.sc), the mean of the last two intervals between phrase starts, where a
+  // hutsune counts as a start one bar after the last one. It does not depend on P (the
+  // predictor), which corrects only part of each error and lags behind a player who slows
+  // down or speeds up. An interval far off the current one (a hutsune not found, a stray hit)
+  // is left out, unless the next one agrees with it: then the tempo really changed.
+  answerInterval (t) {
+    const last = this.aLast; this.aLast = t;
+    if (last === null) return;
+    const d = t - last;
+    if (d < this.minP || d > this.maxP) { this.aOut = null; return; }
+    const cur = this.aInts.length ? this.aInts.reduce((a, b) => a + b, 0) / this.aInts.length : null;
+    if (cur !== null && (d > 1.7 * cur || d < 0.55 * cur)) {
+      const o = this.aOut; this.aOut = d;
+      if (o === null || Math.abs(d - o) > 0.2 * Math.max(d, o)) return;
+      this.aInts = [o];
+    }
+    this.aOut = null;
+    this.aInts.push(d); if (this.aInts.length > 2) this.aInts.shift();
+  }
+
   answerPeriod () {
     if (!this.ready) return null;
-    const v = this.raws.slice(-2).filter(r => r > 0.6 * this.P && r < 1.6 * this.P);
-    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : this.P;
+    return this.aInts.length ? this.aInts.reduce((a, b) => a + b, 0) / this.aInts.length : this.P;
   }
 
   // the expected phrase did not come (hutsune): advance one bar without correcting
-  onHutsune () { if (this.ready) this.ref += this.P; }
+  onHutsune () {
+    if (!this.ready) return;
+    this.ref += this.P;
+    if (this.aLast !== null) this.aLast += this.answerPeriod();
+  }
 }
 
 if (typeof module !== 'undefined') module.exports = { TempoFollower };
