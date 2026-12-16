@@ -80,6 +80,17 @@ class TempoFollower {
     return e;
   }
 
+  // The period the answer is placed with (D55): the mean of the last two real intervals between
+  // phrase starts, as the original Txalaparta did, so the answer follows a player who slows down
+  // or speeds up from the next bar. P (the predictor) corrects only part of each error and lagged
+  // behind: when the player slowed down the answers came early and seemed to push the tempo.
+  // Intervals across a hutsune (about 2P) or far off are left out.
+  answerPeriod () {
+    if (!this.ready) return null;
+    const v = this.raws.slice(-2).filter(r => r > 0.6 * this.P && r < 1.6 * this.P);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : this.P;
+  }
+
   // the expected phrase did not come (hutsune): advance one bar without correcting
   onHutsune () { if (this.ready) this.ref += this.P; }
 }
