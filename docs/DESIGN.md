@@ -85,9 +85,12 @@ human's phrase) the machine plays Y". The 0→0 case is forced to 2.
   phrase should have started X ms ago") and does not go wild after a pause.
 - **The machine recognises its own sound**: it knows what it played and when, so hits that match
   its own (plus the measured latency) are ignored, instead of muting the input. The round-trip
-  latency is measured continuously from those same hits. It also learns how loud its own hits
-  reach the microphone, so hits quieter than its expected echo while its sound rings are ignored
-  too (D45: phone speakers next to the microphone).
+  latency is corrected while playing from whole machine phrases heard back with their own gaps
+  (D54), never from single hits, so with headphones a human hit close to a machine hit does not
+  move it. It also learns how loud its own hits reach the microphone, so hits quieter than its
+  expected echo while its sound rings are ignored too (D45: phone speakers next to the
+  microphone). When its last phrases are not heard back (headphones), it ignores nothing. Only
+  the measured latency is saved; what is learnt while playing lasts for the session.
 - **Unified calibration**: recording hits of each plank produces both the sample set and the
   examples used to recognise planks (several examples per plank, spectral features instead of
   chroma, nearest neighbour with a confidence value).

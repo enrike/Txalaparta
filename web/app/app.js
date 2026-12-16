@@ -26,6 +26,7 @@
     midi: false, midiIn: '', midiOut: '',
   }, LS.get('settings', {}));
   const save = () => LS.set('settings', S);
+  let liveRT = S.roundTrip;   // the latency the engine uses now: S.roundTrip as measured or set, then learnt while playing
 
   // ---------------------------------------------------------------- toasts
   function toast (msg, ms = 2600) {
@@ -58,7 +59,7 @@
     // filter and auto latency always on with a microphone (D48)
     return { mode: S.mode, initiative: S.initiative, timing: 0.5, hutsune: true,
       learning: S.learning,
-      selfFilter: !noMic(), autoLatency: !noMic(), roundTrip: noMic() ? 0.002 : S.roundTrip,
+      selfFilter: !noMic(), autoLatency: !noMic(), roundTrip: noMic() ? 0.002 : liveRT, lag: DET_LAG,
       answer: S.answer, numPlanks };
   }
   function makeEngine () {
@@ -111,7 +112,9 @@
         flash('lHut', 400);
         break;
       case 'latency':
-        S.roundTrip = e.roundTrip; $('pRT').value = e.roundTrip; showRT(); save();
+        // what the machine learns while playing is not saved: each session starts from the
+        // measured (or set) latency, so a wrong estimate does not carry over (D54)
+        liveRT = e.roundTrip; $('pRT').value = e.roundTrip; showRT();
         break;
       case 'answer': showMachine(e); break;
       case 'proposal': showProposal(e); break;
@@ -501,7 +504,7 @@
   async function applyRouting () {
     if (!ctx) return;
     // another input: what was learnt about tempo and latency does not apply to it
-    if (source() !== wasSource && eng) { eng.reset(); machineBars.clear(); midiQ.length = 0; wasSource = source(); }
+    if (source() !== wasSource && eng) { eng.reset(); eng.resetSelf(); liveRT = S.roundTrip; machineBars.clear(); midiQ.length = 0; wasSource = source(); }
     if (noMic()) { closeMic(); micStatus(); }
     else if (!micStream) await openMic(S.device).catch(micError);
     if (eng) eng.set(engParams());
@@ -537,9 +540,9 @@
       measuring = null; $('bMeasure').disabled = false;
       const v = found.filter(x => x !== undefined).sort((a, b) => a - b);
       if (v.length < 3) { toast(t('Latency: no hits heard. Turn the volume up.'), 4000); return; }
-      S.roundTrip = v[Math.floor(v.length / 2)]; save();
+      S.roundTrip = liveRT = v[Math.floor(v.length / 2)]; save();
       $('pRT').value = S.roundTrip; showRT();
-      if (eng) { eng.set({ roundTrip: S.roundTrip }); eng.latFixed = false; eng.latErr = []; }
+      if (eng) { eng.set({ roundTrip: S.roundTrip }); eng.resetSelf(); }
       toast(t('Round trip measured') + ': ' + Math.round(S.roundTrip * 1000) + ' ms (' + v.length + '/8)');
     }, 400 + 8 * 600 + 500);
   }
@@ -641,9 +644,9 @@
   bindCheck('pLearn', 'learning', toEngine);
   bindSlider('pDelta', 'delta', 'oDelta', sendDetParams);
   bindSlider('pFloor', 'floorDb', 'oFloor', sendDetParams);
-  const showRT = () => { $('oRT').textContent = Math.round(S.roundTrip * 1000) + ' ms'; };
-  $('pRT').value = S.roundTrip; showRT();
-  $('pRT').addEventListener('input', () => { S.roundTrip = +$('pRT').value; showRT(); save(); toEngine(); });
+  const showRT = () => { $('oRT').textContent = Math.round(liveRT * 1000) + ' ms'; };
+  $('pRT').value = liveRT; showRT();
+  $('pRT').addEventListener('input', () => { S.roundTrip = liveRT = +$('pRT').value; showRT(); save(); toEngine(); });
   $('pDev').onchange = () => { S.device = $('pDev').value; save(); if (!noMic()) openMic(S.device).catch(micError); };
   bindSlider('vBpm', 'vBpm', 'oBpm', () => { if (vp) vp.P = 60 / S.vBpm; });
   $('vStyle').value = S.vStyle;
