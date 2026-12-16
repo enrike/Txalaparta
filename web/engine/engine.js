@@ -79,6 +79,7 @@ class Engine {
     this.intent = { mode: 'follow', proposal: null, cooldown: 4, barsSince: 0 };
     this.motif = null;                     // the machine's own motif: two phrases it repeats (D53)
     this.motifs = [];                      // earlier motifs it may come back to
+    this.offs = [];                        // how late the last phrase starts came, against the prediction (s)
     this.tErrs = [];                       // recent timing errors of the human's phrase starts (s)
     this.tdOffset = 0;                     // timing shift used by tempo proposals
     this.velScale = 1;                     // intensity shift used by intensity proposals
@@ -134,7 +135,11 @@ class Engine {
     // late): decide in time on that clock (D54)
     if (this.pend && now >= this.pend.X - this.params.roundTrip - DECIDE_MARGIN - this.params.lag) this.fire();
     const exp = this.tempo.expected();
-    if (this.params.hutsune && exp !== null && !this.cur && this.bar >= 3 && now > exp + 0.35 * this.P) this.hutsune(exp, now);
+    // a player slowing down comes later and later: when the last two phrases both came late, wait
+    // longer by that, so the slow-down is not taken for an empty turn (D55)
+    const o2 = this.offs.slice(-2), late = o2.length === 2 ? Math.min(...o2) : 0;
+    const slow = late > Math.max(0.03, 2 * this.usualErr()) ? Math.min(0.2 * this.P, 1.5 * late) : 0;
+    if (this.params.hutsune && exp !== null && !this.cur && this.bar >= 3 && now > exp + 0.35 * this.P + slow) this.hutsune(exp, now);
     if (this.lastActivity !== null && now - this.lastActivity > Math.max(3 * (this.P || 1), 3)) {
       this.reset();
       this.emit('reset', { reason: 'silence' });
@@ -290,6 +295,8 @@ class Engine {
   startPhrase (h) {
     const after = this.lastHuman && this.lastHuman.lead > 0;   // a second empty start is not looked for
     const lead = this.leadOf(h.t), start = h.t - lead;
+    const exp0 = this.tempo.expected();
+    this.offs.push(exp0 === null ? 0 : h.t - exp0); if (this.offs.length > 3) this.offs.shift();
     this.cur = { start, lead, hits: [h] };
     const err = this.tempo.onStart(start, h.t);
     // how far off the human's phrase starts usually are (phrases with no empty first places)
@@ -315,7 +322,12 @@ class Engine {
     // and clearly later than the human's usual timing error: at slow tempos a phrase that is
     // only late would otherwise move the answer earlier (D52)
     const min = Math.max(0.38 * this.pairGap, 2.5 * this.usualErr());
-    return off > min && off < 0.3 * this.P ? off : 0;
+    // and not after a late phrase: a player slowing down comes later and later, and every
+    // other late phrase taken as an empty start hid the slow-down and moved the answer early (D55)
+    const prev = this.offs[this.offs.length - 1];
+    if (prev === undefined || prev > Math.max(0.03, 2 * this.usualErr())) return 0;
+    // an empty first place is one place of the figure (about a pair's gap at most), not more
+    return off > min && off < Math.min(0.3 * this.P, 1.7 * this.pairGap) ? off : 0;
   }
 
   usualErr () {   // median of the recent timing errors (s)
@@ -414,7 +426,7 @@ class Engine {
   // otherwise the answer follows the phrases before this one (as in the old version, D3).
   answerTo (start) {
     if (!this.params.answer || !this.P || this.lastHuman === null) { this.lastAnswer = null; this.pend = null; return; }
-    this.pend = { bar: this.bar, X: start + (this.params.timing + this.tdOffset) * this.P };
+    this.pend = { bar: this.bar, X: start + (this.params.timing + this.tdOffset) * (this.tempo.answerPeriod() || this.P) };
     // a hutsune is already in the sequence: answer it now
     if (this.seq.length % 2 === 1 && !this.cur) this.fire();
   }

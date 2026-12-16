@@ -849,7 +849,7 @@
     if (!LOG.human.length && !LOG.machine.length) { toast(t('Nothing to export yet')); return; }
     const now = ctx ? ctx.currentTime : Infinity;
     const f = scoreToMidi({ human: LOG.human, machine: LOG.machine.filter(h => h.t <= now), marks: LOG.marks },
-      { human: t('human'), machine: t('machine') });
+      { human: t('human'), machine: t('answer') });
     download(new Blob([f], { type: 'audio/midi' }), 'txalaparta-score-' + stamp() + '.mid');
     toast(t('Score exported'));
   };
@@ -941,7 +941,7 @@
     $('mIn').style.width = meterW(peakOf(anIn, abuf));
     $('mOut').style.width = meterW(peakOf(anOut, abuf));
     if (eng.P) M.P = eng.P;
-    const labels = { human: t('human'), machine: t('machine') };
+    const labels = { human: t('human'), machine: t('answer') };
     drawCircle($('circle'), { now, P: M.P, barStart: M.barStart, human: M.human, machine: M.machine, labels });
     drawScore($('score'), { now, human: M.human, machine: M.machine, phrases: M.phrases, hutsunes: M.hutsunes, groups: M.groups, env: M.env },
       { zoom: S.scZoom, groups: S.scGroups, audio: S.scAudio, floorDb: S.floorDb, numPlanks, labels });

@@ -81,8 +81,10 @@ human's phrase) the machine plays Y". The 0→0 case is forced to 2.
 - **Phrases are derived from the hits** (gap between hits larger than a tempo-relative threshold),
   replacing the separate silence detector and its three hard-to-tune parameters.
 - **Predictive tempo follower** (an oscillator that predicts the next phrase start and corrects
-  itself) instead of averaging: follows accelerations, gives better hutsune detection ("the
-  phrase should have started X ms ago") and does not go wild after a pause.
+  itself) for hutsune detection ("the phrase should have started X ms ago") and empty first
+  places; it does not go wild after a pause. The answer itself is placed as in the original
+  version: half of the mean of the last two real intervals after the human phrase start (D55),
+  so it follows a player who slows down or speeds up from the next bar.
 - **The machine recognises its own sound**: it knows what it played and when, so hits that match
   its own (plus the measured latency) are ignored, instead of muting the input. The round-trip
   latency is corrected while playing from whole machine phrases heard back with their own gaps

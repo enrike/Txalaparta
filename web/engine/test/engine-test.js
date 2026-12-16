@@ -111,6 +111,21 @@ const { simulate, evs, median } = require('./sim.js');
   const { log } = simulate({ seconds: 120, seed: 3, player: { bpm: 80 } });
   check('answers decided in time: first hits not played late', log.clamped.length <= log.plays * 0.02, log.clamped.length + ' of ' + log.plays + ' hits played late');
 }
+{ // a player slowing down over a few bars (80 to 60 bars/min in 4 s): the answers follow at the
+  // middle of the bar instead of coming early (late phrases were taken for empty starts, D55)
+  const f = [];
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const bpm = (t) => t < 30 ? 80 : t < 34 ? 80 - 20 * (t - 30) / 4 : 60;
+    const { log } = simulate({ seconds: 50, seed, player: { bpm: 80, jitter: 0.012 }, tempoAt: bpm, feedback: false });
+    const H = log.human.filter(h => h.n > 0);
+    for (const m of log.machine) {
+      const i = H.findIndex((h, k) => k + 1 < H.length && h.start <= m.start && H[k + 1].start > m.start);
+      if (i >= 0 && H[i].start > 30 && H[i].start < 40 && H[i + 1].start - H[i].start < 1.6) f.push((m.hits[0].real - H[i].start) / (H[i + 1].start - H[i].start));
+    }
+  }
+  f.sort((a, b) => a - b);
+  check('slowing down: the answers follow', f.length > 30 && f[Math.floor(f.length * 0.1)] > 0.35, 'place in the bar p10 ' + f[Math.floor(f.length * 0.1)].toFixed(2) + ', median ' + f[f.length >> 1].toFixed(2));
+}
 { // latency estimate far off (laptop: 100 ms too long, 80 ms too short): the machine finds its own sound (D50)
   for (const d of [0.1, -0.08]) {
     const { log, eng, R } = simulate({ seconds: 120, seed: 4, player: { bpm: 70 }, rtGuess: 0.135 + d, phone: true });
