@@ -34,7 +34,7 @@ class TempoFollower {
   // a phrase started at t; returns the timing error (s) against the prediction, or null.
   // real: time of its first hit when t was moved back for empty first places (D42)
   onStart (t, real = t) {
-    this.answerInterval(t);
+    this.answerInterval(real);
     if (this.ref === null) { this.ref = t; this.last = t; return null; }
     if (this.P === null) {
       this.last = t;
