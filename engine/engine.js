@@ -34,12 +34,27 @@ class Engine {
       echoMargin: 2.5,       // a hit quieter than this times the machine's expected echo is its echo (D45)
       autoLatency: true,     // measure the round trip from those hits
       roundTrip: 0.1,        // s, speaker → microphone (initial value, then measured)
+      lag: 0,                // s, how far the engine's clock (now) runs behind the clock hits are played on
       numPlanks: 3,
     }, opts.params || {});
     this.vom = new VariableOrderMemory();
     this.fixed = { markov1: new FixedOrderMemory(1), markov2: new FixedOrderMemory(2), markov4: new FixedOrderMemory(4) };
     this.bank = [[], [], [], [], []];      // human phrases by number of hits (realisations to reuse)
     this.reset();
+    this.resetSelf();
+  }
+
+  // forgets what was learnt about the machine's own sound (another input, a new latency
+  // measurement); a pause in the playing does not change it
+  resetSelf () {
+    this.own = [];                         // machine hits that may still be heard: {p (played at), vel, env, ph, matched, checked}
+    this.ph = 0;                           // machine phrase counter
+    this.heardHits = [];                   // every hit heard lately, own or not: {t, amp}
+    this.echoR = [];                       // microphone level / output level of the machine's hits heard back
+    this.ownMatches = 0;
+    this.latOff = [];                      // offsets of the last machine phrases heard back (D54)
+    this.latFixed = false;
+    this.hearHist = [];                    // last machine phrases (2+ hits): heard back or not (D54)
   }
 
   // ---------------------------------------------------------------- state
@@ -50,13 +65,6 @@ class Engine {
     this.seq = [];                         // alternating symbols h, m, h, m…
     this.bar = 0;
     this.lastActivity = null;
-    this.own = [];                         // machine hits waiting to be heard: {X, vel, env, matched}
-    this.echoR = [];                       // microphone level / output level of matched machine hits
-    this.ownMatches = 0;
-    this.latErr = [];
-    this.latFixed = false;
-    this.nearErr = [];                     // last machine hits: offset of the first hit heard near each, or null (D50)
-    this.ownMissed = 0;                    // machine hits in a row that were not recognised
     this.gapByN = [null, null, null, null, null];   // human gap between hits, by number of hits
     this.pairGap = null;                   // the same, as the gap of a pair (all phrases)
     this.dbs = [];                         // recent human hit levels (dB)
@@ -95,6 +103,7 @@ class Engine {
   // ---------------------------------------------------------------- input
   hit (h) {
     const t = h.t;
+    this.heardHits.push({ t, amp: h.amp });
     if (this.params.selfFilter && this.matchOwn(t, h.amp)) return;
     this.lastActivity = t;
     this.trackLevel(h.amp);
@@ -121,111 +130,126 @@ class Engine {
   tick (now) {
     this.now = now;
     if (this.cur && now - this.cur.hits[this.cur.hits.length - 1].t > this.phraseGap()) this.closePhrase();
-    if (this.pend && now >= this.pend.X - this.params.roundTrip - DECIDE_MARGIN) this.fire();
+    // the engine's clock runs behind the clock the hits are played on (the detector reports hits
+    // late): decide in time on that clock (D54)
+    if (this.pend && now >= this.pend.X - this.params.roundTrip - DECIDE_MARGIN - this.params.lag) this.fire();
     const exp = this.tempo.expected();
     if (this.params.hutsune && exp !== null && !this.cur && this.bar >= 3 && now > exp + 0.35 * this.P) this.hutsune(exp, now);
     if (this.lastActivity !== null && now - this.lastActivity > Math.max(3 * (this.P || 1), 3)) {
       this.reset();
       this.emit('reset', { reason: 'silence' });
     }
-    for (const o of this.own) {
-      if (o.done || o.X > now - this.nearWin() - 0.05) continue;
-      o.done = true;
-      if (!o.matched) this.ownMissed++;
-      this.nearErr.push(o.near === undefined ? null : { e: o.near, db: o.nearDb }); if (this.nearErr.length > 8) this.nearErr.shift();
-    }
-    this.own = this.own.filter(o => o.X > now - ECHO_SPAN);
-    this.relocateLatency();
+    this.checkOwnPhrases(now);
+    this.own = this.own.filter(o => this.xOf(o) > now - ECHO_SPAN);
+    while (this.heardHits.length && this.heardHits[0].t < now - 2) this.heardHits.shift();
   }
+
+  // when a machine hit should be heard, with the current latency estimate
+  xOf (o) { return o.p + this.params.roundTrip; }
 
   // Is this hit one of the machine's own, coming back through the microphone? (D45)
   // Timing: each machine hit is matched once, near the moment it should be heard. Level: the
   // microphone level of the machine's hits is learned (echo gain); while a machine hit rings,
   // any hit quieter than its expected echo (times echoMargin) is taken as its echo, and a hit at
-  // the matching moment far louder than the echo is the human's.
+  // the matching moment far louder than the echo is the human's. Only while the machine hears
+  // itself (D54): with headphones a human hit near a machine hit was taken for it and lost.
   matchOwn (t, amp) {
+    if (!this.hearsItself()) return false;
     const sure = this.latFixed;
     const lo = sure ? 0.03 : 0.07, hi = sure ? 0.07 : 0.12;
     const g = this.echoGain();
-    // the first hit heard near each machine hit, recognised or not: if the latency estimate is
-    // wrong, the machine's own sound arrives at a steady offset from where it is expected (D50)
-    for (const o of this.own) {
-      if (o.near !== undefined || Math.abs(t - o.X) > this.nearWin()) continue;
-      o.near = t - o.X;
-      o.nearDb = amp > 0 ? 20 * Math.log10(amp / this.echoRef(o, 0)) : null;
-      break;
-    }
-    let best = null;
+    let best = null, bx = 0;
     for (const o of this.own) {
       if (o.matched) continue;
       // in playing order: with a latency estimate too short, the echo of the first hit of a pair
       // arrives near the second one, and the nearest match would lock onto a wrong latency (D50)
-      if (t >= o.X - lo && t <= o.X + hi && (!best || o.X < best.X)) best = o;
+      const x = this.xOf(o);
+      if (t >= x - lo && t <= x + hi && (!best || x < bx)) { best = o; bx = x; }
     }
-    if (best && g && amp > ECHO_LOUD * g * this.echoRef(best, t - best.X)) best = null;
+    if (best && g && amp > ECHO_LOUD * g * this.echoRef(best, t - bx)) best = null;
     if (!best) {
       let echo;
       if (g && amp !== undefined) {
         let E = 0;
-        for (const o of this.own) if (t > o.X - lo && t < o.X + ECHO_SPAN) E = Math.max(E, g * this.echoRef(o, t - o.X));
+        for (const o of this.own) { const x = this.xOf(o); if (t > x - lo && t < x + ECHO_SPAN) E = Math.max(E, g * this.echoRef(o, t - x)); }
         echo = amp < this.params.echoMargin * E;
       } else echo = this.own.some(o => o.matched && t >= o.at && t <= o.at + 0.04);
       if (echo) this.emit('own', { t, tail: true });
       return echo;
     }
     best.matched = true; best.at = t;
-    const e = t - best.X;
     this.ownMatches++;
-    this.ownMissed = 0;
-    if (amp > 0) {
-      this.echoR.push(amp / this.echoRef(best, e));
-      if (this.echoR.length > 9) this.echoR.shift();
-    }
-    if (this.params.autoLatency) {
-      // first the median of a few errors, then small steps
-      this.latErr.push(e);
-      if (this.latErr.length >= 5) {
-        const s = this.latErr.slice().sort((a, b) => a - b), m = s[2];
-        const step = this.latFixed ? Math.max(-0.005, Math.min(0.005, 0.5 * m)) : m;
-        this.params.roundTrip = Math.max(0, this.params.roundTrip + step);
-        this.latFixed = true;
-        this.latErr = [];
-        this.emit('latency', { t, roundTrip: this.params.roundTrip, error: m });
-      }
-    }
     this.emit('own', { t });
     return true;
   }
 
-  // Machine hits go unrecognised, but a hit is heard at a steady offset from each of them: that is
-  // the machine's own sound with a wrong latency estimate (too far off for the matching window,
-  // so auto latency, which learns from recognised hits, could not correct it). Move the estimate
-  // there and start measuring afresh (D50).
-  relocateLatency () {
-    if (!this.params.autoLatency) return;
-    // nearly every machine hit has one (a human hit just before or after the machine's phrase
-    // is near one or two of them only)
-    const v = this.nearErr.filter(x => x !== null);
-    if (v.length < 6) return;
-    const iqr = (a) => { const q = a.slice().sort((x, y) => x - y); return { med: q[q.length >> 1], iqr: q[Math.floor(0.75 * q.length)] - q[Math.floor(0.25 * q.length)] }; };
-    const { med, iqr: spread } = iqr(v.map(x => x.e));
-    if (spread > 0.03 || Math.abs(med) < 0.02) return;
-    // and their level follows the level the machine played: an echo, not a human playing along
-    const dbs = v.map(x => x.db).filter(x => x !== null);
-    if (dbs.length >= 6 && iqr(dbs).iqr > 3) return;
-    // also when its hits are recognised, but only by their ringing tail: the machine has heard
-    // itself (so it is not a human playing just before it, as with headphones) and the steady
-    // offset is outside the matching window
-    const lo = this.latFixed ? 0.03 : 0.07;
-    if (this.ownMissed < 4 && !(this.echoGain() > 0 && (med < -lo || med > 0.07))) return;
-    this.params.roundTrip = Math.min(0.6, Math.max(0, this.params.roundTrip + med));
-    this.latFixed = false; this.latErr = []; this.nearErr = []; this.ownMissed = 0;
-    this.emit('latency', { t: this.now, roundTrip: this.params.roundTrip, error: med, relocated: true });
+  // the machine hears itself unless its last four phrases of two or more hits were not heard back
+  // (headphones, or the volume too low for the microphone)
+  hearsItself () { return this.hearHist.length < 4 || this.hearHist.some(Boolean); }
+
+  // What the machine learns about its own sound comes from whole phrases (D54): a machine phrase
+  // of two or more hits heard back with its own gaps, at one offset from where it was expected.
+  // A human hit near a machine hit (with headphones, or playing close to the machine) does not
+  // look like that, so it neither moves the latency estimate nor teaches the echo level. Before,
+  // single hits did both: with headphones the estimate grew bar after bar and the machine played
+  // earlier and earlier.
+  checkOwnPhrases (now) {
+    // not limited by the tempo: the machine's own sound taken for the human's makes the tempo
+    // look much faster than it is
+    const W = EVID_WIN, groups = new Map();
+    for (const o of this.own) if (!o.checked) { if (!groups.has(o.ph)) groups.set(o.ph, []); groups.get(o.ph).push(o); }
+    for (const os of groups.values()) {
+      if (this.xOf(os[os.length - 1]) > now - W - 0.05) continue;   // its last hit may still come
+      for (const o of os) o.checked = true;
+      if (os.length < 2) continue;
+      const fit = this.heardAs(os, W);
+      this.hearHist.push(!!fit); if (this.hearHist.length > 4) this.hearHist.shift();
+      if (!fit) continue;
+      for (const f of fit) if (f.h.amp > 0) { this.echoR.push(f.h.amp / this.echoRef(f.o, f.e)); if (this.echoR.length > 9) this.echoR.shift(); }
+      this.learnLatency(fit.reduce((a, f) => a + f.e, 0) / fit.length);
+    }
   }
 
-  // where a heard hit may be the machine's own sound: at fast tempos the human's hits are close to
-  // the machine's anyway, so at most a quarter of the bar
-  nearWin () { return this.P ? Math.min(NEAR_WIN, 0.25 * this.P) : NEAR_WIN; }
+  // the heard hits that are machine phrase os, all at one offset from where its hits were
+  // expected (the earliest such offset within W: later ones are the ring of the sound), or null.
+  // A hit heard before the machine hit was played (plus 10 ms) cannot be it: at fast tempos the
+  // ring of the machine's previous phrase, with the same gaps, comes just before.
+  heardAs (os, W) {
+    const tol = 0.03, hs = this.heardHits;
+    const x0 = this.xOf(os[0]);
+    for (const h0 of hs) {
+      const d = h0.t - x0;
+      if (d < -W || d > W || h0.t < os[0].p + MIN_RT) continue;
+      const fit = [{ o: os[0], h: h0, e: d }];
+      for (let i = 1; i < os.length; i++) {
+        const x = this.xOf(os[i]);
+        let k = null;
+        for (const h of hs) if (Math.abs(h.t - x - d) <= tol && h.t >= os[i].p + MIN_RT && (!k || Math.abs(h.t - x - d) < Math.abs(k.t - x - d))) k = h;
+        if (!k) break;
+        fit.push({ o: os[i], h: k, e: k.t - x });
+      }
+      if (fit.length === os.length) return fit;
+    }
+    return null;
+  }
+
+  // auto latency from the offsets of whole phrases: three in a row that agree. A first estimate,
+  // or one far off (more than 30 ms: the matching window may miss it, D50), is taken at once;
+  // then small steps.
+  learnLatency (d) {
+    if (!this.params.autoLatency) return;
+    this.latOff.push(d); if (this.latOff.length > 3) this.latOff.shift();
+    if (this.latOff.length < 3) return;
+    const s = this.latOff.slice().sort((a, b) => a - b), m = s[1];
+    if (s[2] - s[0] > 0.03) return;
+    const far = Math.abs(m) > 0.03;
+    const step = !this.latFixed || far ? m : Math.max(-0.005, Math.min(0.005, 0.5 * m));
+    this.params.roundTrip = Math.min(0.6, Math.max(0, this.params.roundTrip + step));
+    this.latOff = [];
+    this.emit('latency', { t: this.now, roundTrip: this.params.roundTrip, error: m, relocated: this.latFixed && far });
+    this.latFixed = true;
+  }
+
 
   // microphone level per unit of output level (median of the last matched machine hits)
   echoGain () {
@@ -413,8 +437,9 @@ class Engine {
     const pd = this.pend; this.pend = null;
     const now = this.now ?? pd.X;
     let X = pd.X;
-    const late = X - this.params.roundTrip < now + 0.015;
-    if (late) X = now + 0.015 + this.params.roundTrip;
+    const soonest = now + this.params.lag + 0.015;   // on the playing clock
+    const late = X - this.params.roundTrip < soonest;
+    if (late) X = soonest + this.params.roundTrip;
     // what the answer follows
     let ctx, lh, to;
     const cur = this.cur;
@@ -437,10 +462,11 @@ class Engine {
     this.lastAnswer = d.n;   // what the machine plays in this bar, just before the human's next turn
     const hits = d.n ? this.realise(d) : [];
     this.motifPlayed(d);
+    const ph = ++this.ph;
     for (const h of hits) {
-      const t = X + h.dt;
-      const env = this.onPlay({ t, playAt: t - this.params.roundTrip, plank: h.plank, vel: h.vel, bar: pd.bar });
-      this.own.push({ X: t, vel: h.vel, env: env && env.length ? env : null, matched: false });
+      const t = X + h.dt, p = t - this.params.roundTrip;
+      const env = this.onPlay({ t, playAt: p, plank: h.plank, vel: h.vel, bar: pd.bar });
+      this.own.push({ p, vel: h.vel, env: env && env.length ? env : null, ph, matched: false });
     }
     this.emit('answer', { t: X, bar: pd.bar, n: d.n, mode: d.mode, role, late, to,
       proposal: this.intent.proposal ? { kind: this.intent.proposal.type, target: this.intent.proposal.target, bar: this.intent.proposal.bars } : null,
@@ -715,8 +741,9 @@ class Engine {
 // s before an answer is played (detected timeline, minus the round trip) when it is decided
 const DECIDE_MARGIN = 0.03;
 const ECHO_SPAN = 0.8;    // s a machine hit is followed after it should be heard
-const NEAR_WIN = 0.15;    // s around a machine hit where a heard hit may be its sound (D50)
-const ECHO_LOUD = 4;      // at the matching moment, louder than this times the echo: the human's
+const ECHO_LOUD = 4;
+const EVID_WIN = 0.15;    // s around a machine phrase where it is looked for when heard back (D54)
+const MIN_RT = 0.01;      // s, the shortest possible round trip (output, air, input)      // at the matching moment, louder than this times the echo: the human's
 
 // smallest gap between consecutive times
 function minGap (ts) { let m = Infinity; for (let i = 1; i < ts.length; i++) m = Math.min(m, ts[i] - ts[i - 1]); return m; }
